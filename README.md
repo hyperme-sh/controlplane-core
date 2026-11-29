@@ -142,6 +142,11 @@ Core serves HTTP responses directly, with no shared response cache.
 `GET /api/v1/health/` and `GET /version` do not require a bearer token.
 Account, tenant, and billing routes do.
 
+For an older installation that still has tenant creation jobs pending, let its
+current worker complete those jobs before retiring that worker. Those jobs
+provision the original tenant admin and may contain the submitted password.
+Keep those messages with the original worker and out of the PostgreSQL queue.
+
 ```sh
 curl -sS http://127.0.0.1:8000/api/v1/health/
 curl -sS http://127.0.0.1:8000/version
