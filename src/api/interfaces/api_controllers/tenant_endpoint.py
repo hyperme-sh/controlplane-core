@@ -1,17 +1,24 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import text
 
 from api.common.dtos.worker_dto import WorkerPayloadDto
 from controlplane_api.exceptions import ApiBaseException, InvalidOperationException
 from controlplane_api.utils import get_host_main_domain_name, get_logger
-from api.core.container import get_tenant_service
+from api.core.container import get_role_service, get_tenant_service, get_user_service
 from api.core.exceptions import InvalidSubdomainException, TenantNotFoundException
 from api.domain.dtos.tenant_dto import CreateTenantResponseDto, FeatureDto, SubdomainAvailabilityDto, TenantDto, TenantListDto, CreateTenantDto, UpdateTenantDto, UpdateTenantResponseDto
-from api.domain.dtos.user_dto import CreateUserDto
 from api.domain.entities.tenant import Subdomain, Tenant
 from controlplane_api.permissions import Permission
+from api.infrastructure.persistence.db_session import get_db_session
+from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
 from api.infrastructure.security.current_user import CurrentUser
 from api.interfaces.security.role_checker import check_permissions_for_current_role
+from api.usecases.role_service import RoleService
+from api.usecases.tenant_admin import provision_tenant_admin
 from api.usecases.tenant_service import TenantService
+from api.usecases.user_service import UserService
 from api.infrastructure.messaging.celery_worker import handle_post_tenant_creation, handle_post_tenant_deletion, handle_tenant_dns_update
 
 logger = get_logger(__name__)
@@ -30,30 +37,21 @@ async def list_tenants(
 async def create_tenant(
     data: CreateTenantDto,
     service: TenantService = Depends(get_tenant_service),
+    roles: RoleService = Depends(get_role_service),
+    users: UserService = Depends(get_user_service),
     _bool: bool = Depends(check_permissions_for_current_role(required_permissions=[Permission.HOST_MANAGE_TENANTS]))
 ):
-    tenant_id = await service.create_tenant(data)
-    
-    response = CreateTenantResponseDto(id=str(tenant_id))
-    
-    admin_user = CreateUserDto(
-        email=data.admin_email,
-        password=data.admin_password,
-        first_name=data.first_name,
-        last_name=data.last_name,
-        gender=data.gender,
-        tenant_id=response.id,
-        sub_domain=data.subdomain,
-    )
-    payload=WorkerPayloadDto(
-        label="post-tenant-creation",
-        data=admin_user,
-        tenant_id=response.id
-    )
-    handle_post_tenant_creation.delay(
-        payload=payload.model_dump_json()
-    )
-    return response
+    session = get_db_session()
+    async with session.begin_nested():
+        previous = await session.scalar(text("SELECT current_setting('app.current_tenant_id', true)"))
+        tenant_id = await service.create_tenant(data)
+        if tenant_id is None:
+            raise ApiBaseException("Failed to create tenant")
+        await set_current_tenant_id_guc(session, tenant_id)
+        await provision_tenant_admin(tenant_id, data, roles=roles, users=users)
+        await set_current_tenant_id_guc(session, UUID(previous) if previous else None)
+        handle_post_tenant_creation.delay(domain=str(data.subdomain))
+    return CreateTenantResponseDto(id=str(tenant_id))
 
 
 @router.delete("/{id}", status_code=status.HTTP_202_ACCEPTED)

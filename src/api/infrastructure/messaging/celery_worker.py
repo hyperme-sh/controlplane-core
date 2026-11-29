@@ -11,17 +11,13 @@ from api.core.container import (
     get_audit_logs_service,
     get_coolify_app_service,
     get_dns_resolver,
-    get_role_service,
     get_tenant_service,
     get_user_service,
 )
 from api.core.exceptions import CoolifyIntegrationException
 from api.domain.dtos.coolify_app_dto import UpdateDomainDto
 from api.domain.dtos.tenant_dto import TenantDto
-from api.domain.dtos.user_dto import CreateUserDto, user_from_row
-from api.infrastructure.background.post_tenant_creation_task_service import (
-    PostTenantCreationTaskService,
-)
+from api.domain.dtos.user_dto import user_from_row
 from api.infrastructure.externals.dns_resolver import DnsResolver
 from api.infrastructure.messaging.celery_db import run_with_db_session
 from api.usecases.audit_logs_service import AuditLogsService
@@ -43,8 +39,8 @@ celery_app = Celery(
 
 
 @celery_app.task(default_retry_delay=60, max_retries=5)
-def handle_post_tenant_creation(payload: str):
-    asyncio.run(_handle_post_tenant_creation_async(payload))
+def handle_post_tenant_creation(domain: str):
+    asyncio.run(_update_coolify_domain(UpdateDomainDto(domain=domain, mode="add")))
 
 
 @celery_app.task(default_retry_delay=60, max_retries=5)
@@ -60,32 +56,6 @@ def handle_tenant_dns_update(payload: str):
 @celery_app.task(default_retry_delay=60, max_retries=5)
 def trigger_download_report(payload: str):
     asyncio.run(_handle_download_report_shared_task_async(payload))
-
-
-async def _handle_post_tenant_creation_async(payload: str):
-    worker_payload = WorkerPayloadDto[CreateUserDto].model_validate_json(payload)
-    logger.info(f"Admin user details: {worker_payload.data}")
-    logger.info(f"Handling task with label: {worker_payload.label}")
-    if worker_payload.label != "post-tenant-creation":
-        return
-
-    async def work() -> None:
-        worker_payload.data.tenant_id = worker_payload.tenant_id
-        logger.info(
-            f"Starting post-tenant-creation tasks for tenant_id: {worker_payload.tenant_id}"
-        )
-        user_service = get_user_service()
-        role_service = get_role_service()
-        post_tenant_creation_service = PostTenantCreationTaskService(
-            user_service=user_service,
-            role_service=role_service,
-        )
-        await post_tenant_creation_service.enqueue(admin_user=worker_payload.data)
-
-    await run_with_db_session(worker_payload.tenant_id, work)
-    await _update_coolify_domain(
-        data=UpdateDomainDto(domain=worker_payload.data.sub_domain, mode="add")
-    )
 
 
 async def _handle_post_tenant_deletion_async(payload: str):

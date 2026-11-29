@@ -48,6 +48,9 @@ libraries:
   Postgres `app.current_tenant_id` setting. Health probes
   (`/api/v1/health` and `/api/v1/health/`) skip tenant resolution so a container
   IP in the `Host` header still returns readiness.
+- `POST /api/v1/tenants/` provisions the tenant's default roles and initial
+  admin in the same request transaction as the tenant. The request handles the
+  admin password. The background domain update receives the subdomain alone.
 - The operator console domain (`api.domain.operator`) holds bans, claim checks,
   operator mail, peer-plane rows, and the operator population map. Console
   access requires an explicit `operator:console` permission. Host and renter
