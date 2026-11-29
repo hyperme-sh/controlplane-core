@@ -56,9 +56,11 @@ class AuditLogRepository:
         )
 
     async def return_all_audit_logs(self, action: Optional[AuditActionType] = None, tenant_id: str | None = None) -> List[AuditLogDto]:
-        files = await self._get_files_matching_pattern(tenant_id=tenant_id)
+        return self.read_all_audit_logs(action, tenant_id)
+
+    def read_all_audit_logs(self, action: Optional[AuditActionType], tenant_id: str | None) -> List[AuditLogDto]:
         results: List[AuditLogDto] = []
-        for file_path in files:
+        for file_path in audit_files.log_paths(tenant_id):
             try:
                 with audit_files.open_file(Path(file_path).name) as f:
                     for line in f:

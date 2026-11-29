@@ -134,20 +134,15 @@ async def update_tenant_dns_record(
             message="Your custom domain is already active. If you want to change it, please contact support."
         )
     
-    fields: dict = {
-        "custom_domain": data.custom_domain,
-        "custom_domain_status": (
-            "activation-progress" if data.custom_domain else "failed"
-        ),
-    }
+    if data.custom_domain is None:
+        raise InvalidOperationException("A custom domain is required for DNS verification.")
+
+    fields: dict = {"custom_domain": data.custom_domain, "custom_domain_status": "activation-progress"}
     if data.is_active is not None:
         fields["is_active"] = data.is_active
     async with get_db_session().begin_nested():
         await tenant_service.update_tenant_fields(tenant_id, fields)
-        if data.custom_domain is not None:
-            await _enqueue_dns(tenant_id, data.custom_domain, current_user)
-    if data.custom_domain is None:
-        return UpdateTenantResponseDto(message="Custom domain cleared.")
+        await _enqueue_dns(tenant_id, data.custom_domain, current_user)
     return UpdateTenantResponseDto(
         message="We have received your request. The changes will reflect in a few minutes. And email notification will be sent."
     )

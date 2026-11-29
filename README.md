@@ -149,6 +149,8 @@ with the restricted runtime role before starting this build. Tenant mutations
 and their jobs commit together. Core claims due rows with `FOR UPDATE SKIP
 LOCKED`. Failed jobs retry after one minute and stop after five attempts.
 Provider calls can repeat if the worker stops before the database commits.
+Audit report file reads and spreadsheet generation run on one background thread
+per HTTP process.
 
 ```sh
 curl -sS http://127.0.0.1:8000/api/v1/health/

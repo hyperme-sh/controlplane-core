@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from threading import get_ident
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -7,7 +8,10 @@ import pytest
 
 from api.interfaces.api_controllers import audit_logs_endpoint, tenant_endpoint
 from api.infrastructure.messaging import core_job_handlers, core_jobs
-from controlplane_api.dtos.audit import DownloadAuditRequestDto
+from api.domain.dtos.tenant_dto import UpdateTenantDto
+from api.usecases.audit_logs_service import AuditLogsService
+from controlplane_api.dtos.audit import AuditLogDto, DownloadAuditRequestDto
+from controlplane_api.exceptions import InvalidOperationException
 
 
 @pytest.mark.asyncio
@@ -68,3 +72,41 @@ async def test_audit_report_enqueues_only_the_authenticated_scope(monkeypatch, t
         DownloadAuditRequestDto(total_records=1, action="read"), user, _bool=True,
     )
     queue.assert_awaited_once_with("audit-report", tenant_id=tenant_id, requester_id=user.id, audit_action="read")
+
+
+@pytest.mark.asyncio
+async def test_audit_workbook_reads_off_the_http_loop_and_writes_literal_cells():
+    from openpyxl import load_workbook
+
+    http_thread = get_ident()
+
+    def read(action, tenant_id):
+        assert get_ident() != http_thread
+        assert (action, tenant_id) == ("read", None)
+        return [AuditLogDto(action="read", entity="=1+1")]
+
+    service = AuditLogsService(SimpleNamespace(read_all_audit_logs=read), AsyncMock())
+    with await service.build_audit_workbook("read", None) as attachment:
+        workbook = load_workbook(attachment)
+        try:
+            entity = workbook["Audit Logs"]["E2"]
+            assert entity.value == "=1+1" and entity.data_type == "s"
+        finally:
+            workbook.close()
+
+
+@pytest.mark.asyncio
+async def test_dns_verification_rejects_an_empty_domain_without_writing(monkeypatch):
+    service = SimpleNamespace(
+        get_tenant_by_id=AsyncMock(return_value=SimpleNamespace(custom_domain_status="failed")),
+        update_tenant_fields=AsyncMock(),
+    )
+    queue = AsyncMock()
+    monkeypatch.setattr(tenant_endpoint, "enqueue_job", queue)
+    with pytest.raises(InvalidOperationException, match="custom domain is required"):
+        await tenant_endpoint.update_tenant_dns_record(
+            str(uuid4()), UpdateTenantDto(custom_domain=None), SimpleNamespace(id=uuid4()),
+            tenant_service=service, _bool=True,
+        )
+    service.update_tenant_fields.assert_not_awaited()
+    queue.assert_not_awaited()

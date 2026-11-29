@@ -1,3 +1,5 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from typing import List, Optional
 
@@ -9,6 +11,7 @@ from api.domain.interfaces.email_service import IEmailService
 from api.interfaces.email_templates.download_template_html import download_template
 
 logger = get_logger(__name__)
+_report_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="core-audit-report")
 
 class AuditLogsService:
     def __init__(self, audit_log_repository: AuditLogRepository, email_service: IEmailService):
@@ -21,6 +24,33 @@ class AuditLogsService:
 
     async def generate_audit_logs_download(self, action: Optional[AuditActionType] = None, tenant_id: Optional[str] = None) -> List[AuditLogDto]:
         return await self.audit_log_repository.return_all_audit_logs(action=action, tenant_id=tenant_id)
+
+    async def build_audit_workbook(self, action: AuditActionType | None, tenant_id: str | None) -> BytesIO:
+        return await asyncio.get_running_loop().run_in_executor(
+            _report_executor, self._build_audit_workbook, action, tenant_id,
+        )
+
+    def _build_audit_workbook(self, action: AuditActionType | None, tenant_id: str | None) -> BytesIO:
+        from openpyxl import Workbook
+        from openpyxl.cell import WriteOnlyCell
+
+        logs = self.audit_log_repository.read_all_audit_logs(action, tenant_id)
+        workbook = Workbook(write_only=True)
+        sheet = workbook.create_sheet("Audit Logs")
+        sheet.append(["Timestamp", "Tenant", "User", "Action", "Entity", "Changes"])
+        for log in logs:
+            cells = []
+            for value in (log.timestamp, log.tenant_id or "host", log.user_id, log.action, log.entity, str(log.changes)):
+                cell = WriteOnlyCell(sheet, value=value)
+                if isinstance(value, str):
+                    cell.data_type = "s"
+                cells.append(cell)
+            sheet.append(cells)
+
+        attachment = BytesIO()
+        workbook.save(attachment)
+        attachment.seek(0)
+        return attachment
 
     async def create_audit_log(self, audit_log: AuditLogDto) -> None:
         await self.audit_log_repository.add_audit_log(audit_log)

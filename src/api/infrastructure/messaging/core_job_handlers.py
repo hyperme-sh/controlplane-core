@@ -1,7 +1,5 @@
-from io import BytesIO
 from typing import Literal
 
-from openpyxl import Workbook
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -93,20 +91,7 @@ async def _send_audit_report(job: Job) -> None:
 
     tenant = str(job.tenant_id) if job.tenant_id else None
     service = get_audit_logs_service()
-    logs = await service.generate_audit_logs_download(action=job.audit_action, tenant_id=tenant)
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "Audit Logs"
-    sheet.append(["Timestamp", "Tenant", "User", "Action", "Entity", "Changes"])
-    for log in logs:
-        sheet.append([log.timestamp, log.tenant_id or "host", log.user_id, log.action, log.entity, str(log.changes)])
-        for cell in sheet[sheet.max_row]:
-            if isinstance(cell.value, str):
-                cell.data_type = "s"
-
-    with BytesIO() as attachment:
-        workbook.save(attachment)
-        attachment.seek(0)
+    with await service.build_audit_workbook(job.audit_action, tenant) as attachment:
         timestamp = get_utc_now().strftime("%Y-%m-%d_%H-%M-%S")
         await service.send_audit_log_report_via_email(
             to_email=requester.email, first_name=requester.first_name,
