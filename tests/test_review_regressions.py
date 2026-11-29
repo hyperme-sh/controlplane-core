@@ -1,22 +1,6 @@
-import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
-from sqlalchemy import text
-
-
-def test_celery_repeated_event_loops(database, monkeypatch):
-    from api.infrastructure.messaging import celery_db
-    from controlplane_tenancy.db_session import get_db_session
-    monkeypatch.setattr(celery_db, '_engine', None)
-    monkeypatch.setattr(celery_db.settings, 'database_url', database)
-    async def work():
-        return await get_db_session().scalar(text('SELECT 42'))
-    try:
-        assert asyncio.run(celery_db.run_with_db_session(None, work)) == 42
-        assert asyncio.run(celery_db.run_with_db_session(None, work)) == 42
-    finally:
-        asyncio.run(celery_db._engine.dispose())
 
 
 @pytest.mark.asyncio
@@ -32,9 +16,6 @@ async def test_oidc_email_fallback_never_uses_tenant_row():
     repo.single_or_none.assert_awaited_once_with(keycloak_sub='new-sub', tenant_id=None)
     repo.update.assert_not_awaited()
 
-
-
-from test_oidc_platform_subject import database
 
 
 @pytest.mark.asyncio

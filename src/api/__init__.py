@@ -15,7 +15,6 @@ from controlplane_db.session import normalize_database_url
 from api.infrastructure.persistence.db_session import configure_session_maker
 from api.interfaces.middlewares.audit_logs_read_middleware import AuditLogsReadMiddleware
 from api.interfaces.middlewares.database_middleware import DbSessionMiddleware
-from api.interfaces.middlewares.redis_cache_middleware import RedisCacheMiddleware
 from api.interfaces.api_controllers.account_endpoint import router as account_router
 from api.interfaces.api_controllers.tenant_endpoint import router as tenant_router
 from api.interfaces.api_controllers.role_endpoint import router as role_router
@@ -37,6 +36,7 @@ from api.interfaces.api_controllers.branding_endpoint import router as branding_
 
 from controlplane_api.logging import configure_logging
 from controlplane_api.config import settings
+from api.infrastructure.messaging.core_jobs import core_job_worker
 from api.infrastructure.messaging.tenant_event_publisher import (
     install_tenant_event_publisher,
     shutdown_tenant_event_publisher,
@@ -62,6 +62,7 @@ async def lifespan(app: FastAPI):
     await install_tenant_event_publisher(service_name=settings.service_name)
 
     async with AsyncExitStack() as stack:
+        await stack.enter_async_context(core_job_worker(maker))
         try:
             from controlplane_edge.grpc_server import grpc_server_lifespan
             from controlplane_edge.edge_settings import GatewayCrossCuttingSettings
@@ -140,7 +141,6 @@ async def api_exception_handler(req: Request, ex: ApiBaseException) -> JSONRespo
     )
 
 app.add_middleware(AuditLogsReadMiddleware)
-app.add_middleware(RedisCacheMiddleware)
 app.add_middleware(DbSessionMiddleware)
 if is_tenancy_enabled():
     logger.info("Multi-tenancy is enabled (host/subdomain/header resolution + RLS).")

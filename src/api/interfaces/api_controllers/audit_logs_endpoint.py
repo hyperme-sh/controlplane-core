@@ -1,8 +1,8 @@
-from typing import Dict, Optional
+from typing import Optional
+from uuid import UUID
 from fastapi import APIRouter, Depends, status
 
 from api.common.dtos.download_dto import DownloadResponseDto
-from api.common.dtos.worker_dto import WorkerPayloadDto
 from controlplane_api.exceptions import InvalidOperationException
 from api.core.container import get_audit_logs_service
 from controlplane_api.dtos.audit import AuditActionType, AuditLogListDto, DownloadAuditRequestDto
@@ -10,7 +10,7 @@ from controlplane_api.permissions import Permission
 from api.infrastructure.security.current_user import CurrentUser
 from api.interfaces.security.role_checker import check_permissions_for_current_role
 from api.usecases.audit_logs_service import AuditLogsService
-from api.infrastructure.messaging.celery_worker import trigger_download_report
+from api.infrastructure.messaging.core_jobs import enqueue_job
 
 
 router = APIRouter(prefix="/audit-logs",  dependencies=[
@@ -47,16 +47,10 @@ async def download_audit_logs(
     if download_request.total_records <= 0:
         raise InvalidOperationException("Audit log download request must have at least one record.")
     
-    payload = WorkerPayloadDto[Dict[str, str | None]](
-        data={
-            "action": download_request.action if download_request.action else None,
-            "requested_by": str(current_user.id)
-        },
-        label="email-sending",
-        tenant_id=str(current_user.tenant_id) if current_user.tenant_id else None
+    await enqueue_job(
+        "audit-report", requester_id=UUID(str(current_user.id)), audit_action=download_request.action,
+        tenant_id=UUID(str(current_user.tenant_id)) if current_user.tenant_id else None,
     )
-
-    trigger_download_report.delay(payload.model_dump_json())
     return DownloadResponseDto(message="Download request has been received. You will receive an email once the report is ready.")
 
 

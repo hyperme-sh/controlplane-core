@@ -48,6 +48,10 @@ libraries:
   Postgres `app.current_tenant_id` setting. Health probes
   (`/api/v1/health` and `/api/v1/health/`) skip tenant resolution so a container
   IP in the `Host` header still returns readiness.
+- `POST /api/v1/tenants/` provisions the tenant's default roles and initial
+  admin in the same request transaction as the tenant. The request handles the
+  admin password. The PostgreSQL domain job receives only the tenant ID and
+  subdomain.
 - The operator console domain (`api.domain.operator`) holds bans, claim checks,
   operator mail, peer-plane rows, and the operator population map. Console
   access requires an explicit `operator:console` permission. Host and renter
@@ -128,7 +132,6 @@ shared deployment.
 
 ```sh
 export DATABASE_URL='postgresql+asyncpg://controlplane:controlplane@127.0.0.1:5432/controlplane'
-export REDIS_URL='redis://127.0.0.1:6379/0'
 export SERVICE_NAME='controlplane'
 export FASTAPI_ENV='development'
 export KEYCLOAK_ISSUER='http://127.0.0.1:8081/realms/controlplane'
@@ -136,9 +139,18 @@ export KEYCLOAK_JWKS_URL='http://127.0.0.1:8081/realms/controlplane/protocol/ope
 uv run uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-`REDIS_URL` overrides the cache middleware (the built-in default is
-`redis://localhost:6372`). `GET /api/v1/health/` and `GET /version` do not
-require a bearer token. Account, tenant, and billing routes do.
+Core serves HTTP responses directly, with no shared response cache.
+`GET /api/v1/health/` and `GET /version` do not require a bearer token.
+Account, tenant, and billing routes do.
+
+The Core HTTP process also runs the job worker against `controlplane_core.jobs`
+in its existing database. Apply the [controlplane-db Core job schema](https://github.com/hyperme-sh/controlplane-db/pull/65)
+with the restricted runtime role before starting this build. Tenant mutations
+and their jobs commit together. Core claims due rows with `FOR UPDATE SKIP
+LOCKED`. Failed jobs retry after one minute and stop after five attempts.
+Provider calls can repeat if the worker stops before the database commits.
+Audit report file reads and spreadsheet generation run on one background thread
+per HTTP process.
 
 ```sh
 curl -sS http://127.0.0.1:8000/api/v1/health/
@@ -248,6 +260,10 @@ databases. The OIDC regression creates and drops a database of its own.
 wheel installed outside the checkout, and from a wheel rebuilt from the
 source archive. The two wheel payloads must match. It also runs `tests_tools`
 and exports the packaged `api` runtime contract.
+
+PR CI compares the Storage record codec at the base and candidate revisions
+using their own domain source. The comparison runs without site packages and
+uses a file-backed provider double.
 
 ```sh
 TEST_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/postgres' \

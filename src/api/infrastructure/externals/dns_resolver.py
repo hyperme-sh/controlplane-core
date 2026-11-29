@@ -1,3 +1,4 @@
+import dns.asyncresolver
 import dns.resolver
 
 from controlplane_api.utils import get_logger
@@ -17,13 +18,13 @@ class DnsResolver:
         - DNS result must include `expected_target` (CNAME or A record)
         """
         try:
-            answers = dns.resolver.resolve(hostname, 'CNAME')
+            answers = await dns.asyncresolver.resolve(hostname, 'CNAME')
             cname_targets = [rdata.target.to_text().rstrip('.') for rdata in answers]
             resolved_to = cname_targets
             record_type = "CNAME"
         except dns.resolver.NoAnswer:
             try:
-                answers = dns.resolver.resolve(hostname, 'A')
+                answers = await dns.asyncresolver.resolve(hostname, 'A')
                 resolved_to = [rdata.address for rdata in answers]
                 record_type = "A"
             except Exception as e:
