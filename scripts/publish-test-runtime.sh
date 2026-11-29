@@ -20,7 +20,7 @@ pushed=$(docker push "$channel")
 printf '%s\n' "$pushed"
 digest=$(awk '/digest: sha256:/ {print $3}' <<< "$pushed")
 [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-[[ "$(docker buildx imagetools inspect "$channel" --format '{{.Manifest.Digest}}')" == "$digest" ]]
+[[ "$(docker buildx imagetools inspect "$channel" --format '{{printf "%s" .Manifest.Digest}}')" == "$digest" ]]
 printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
 docker pull "$channel"
 test "$(docker image inspect "$channel" --format '{{.Id}}')" = "$image"
