@@ -15,7 +15,6 @@ from controlplane_db.session import normalize_database_url
 from api.infrastructure.persistence.db_session import configure_session_maker
 from api.interfaces.middlewares.audit_logs_read_middleware import AuditLogsReadMiddleware
 from api.interfaces.middlewares.database_middleware import DbSessionMiddleware
-from api.interfaces.middlewares.redis_cache_middleware import RedisCacheMiddleware
 from api.interfaces.api_controllers.account_endpoint import router as account_router
 from api.interfaces.api_controllers.tenant_endpoint import router as tenant_router
 from api.interfaces.api_controllers.role_endpoint import router as role_router
@@ -140,7 +139,6 @@ async def api_exception_handler(req: Request, ex: ApiBaseException) -> JSONRespo
     )
 
 app.add_middleware(AuditLogsReadMiddleware)
-app.add_middleware(RedisCacheMiddleware)
 app.add_middleware(DbSessionMiddleware)
 if is_tenancy_enabled():
     logger.info("Multi-tenancy is enabled (host/subdomain/header resolution + RLS).")

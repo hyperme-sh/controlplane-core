@@ -128,7 +128,6 @@ shared deployment.
 
 ```sh
 export DATABASE_URL='postgresql+asyncpg://controlplane:controlplane@127.0.0.1:5432/controlplane'
-export REDIS_URL='redis://127.0.0.1:6379/0'
 export SERVICE_NAME='controlplane'
 export FASTAPI_ENV='development'
 export KEYCLOAK_ISSUER='http://127.0.0.1:8081/realms/controlplane'
@@ -136,9 +135,9 @@ export KEYCLOAK_JWKS_URL='http://127.0.0.1:8081/realms/controlplane/protocol/ope
 uv run uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-`REDIS_URL` overrides the cache middleware (the built-in default is
-`redis://localhost:6372`). `GET /api/v1/health/` and `GET /version` do not
-require a bearer token. Account, tenant, and billing routes do.
+Core serves HTTP responses directly, with no shared response cache.
+`GET /api/v1/health/` and `GET /version` do not require a bearer token.
+Account, tenant, and billing routes do.
 
 ```sh
 curl -sS http://127.0.0.1:8000/api/v1/health/

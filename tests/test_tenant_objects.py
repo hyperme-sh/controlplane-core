@@ -236,31 +236,6 @@ async def test_http_errors_never_expose_backend_exception_details():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("path", ["/api/v1/storage/objects/" + "a" * 64, "/api/v1/storage/tenant", "/api/v1/storage/tenant/configure"])
-async def test_binary_objects_bypass_cache_without_consuming_the_stream(monkeypatch, path):
-    from api.interfaces.middlewares import redis_cache_middleware as cache
-    from starlette.responses import StreamingResponse
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Object requests must not reach cache or user lookup")
-    monkeypatch.setattr(cache, "get_user_service", forbidden)
-    monkeypatch.setattr(cache, "redis", SimpleNamespace(get=forbidden, scan_iter=forbidden))
-    for method in ("GET", "HEAD", "PUT", "DELETE"):
-        for status in (200, 206):
-            consumed = False
-            async def binary():
-                nonlocal consumed
-                consumed = True
-                yield b"\xff\x80\x00"
-            response = StreamingResponse(binary(), status_code=status, headers={"Cache-Control": "private, no-store"})
-            next_call = AsyncMock(return_value=response)
-            request = Request({"type": "http", "method": method, "path": path,
-                "headers": [(b"authorization", b"Bearer unit-token")], "query_string": b""})
-            result = await cache.RedisCacheMiddleware(None).dispatch(request, next_call)
-            assert result is response and not consumed
-            assert b"".join([part async for part in result.body_iterator]) == b"\xff\x80\x00"
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("slow_method", ["PUT", "HEAD"])
 async def test_upload_deadline_cancels_provider_before_closing_spool(monkeypatch, slow_method):
     import anyio
