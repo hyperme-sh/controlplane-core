@@ -1,8 +1,8 @@
 """Offline first-parent/current Storage codec contract with a file-provider double.
 
-No sockets, deployed credentials or runtime services are used. Both source trees
-use the identical locked dependency graph; a changed graph requires a separate
-owner qualification instead of silently substituting current dependencies.
+No sockets, deployed credentials or runtime services are used. The codec and
+its domain modules are loaded from each source tree without site packages or
+the HTTP application's bootstrap.
 """
 import argparse
 import hashlib
@@ -16,8 +16,11 @@ import uuid
 DRIVER = r'''
 import asyncio, hashlib, json, sys
 from pathlib import Path
+from types import ModuleType
 from uuid import UUID
-sys.path.insert(0, sys.argv[1])
+api = ModuleType('api')
+api.__path__ = [str(Path(sys.argv[1]) / 'api')]
+sys.modules['api'] = api
 from api.domain.tenant_records import TenantRecords, RecordConflict
 class Files:
     def path(self, key): return Path(sys.argv[2]) / hashlib.sha256(key.encode()).hexdigest()
@@ -54,9 +57,6 @@ def check(root, baseline):
     import re
     if not re.fullmatch(r'[0-9a-f]{40}', baseline): raise ValueError('Exact baseline revision required')
     def git(*args): return subprocess.check_output(['git', *args], cwd=root)
-    for path in ('pyproject.toml', 'uv.lock'):
-        if git('show', baseline+':'+path) != (root/path).read_bytes():
-            raise ValueError('Dependency graph differs; separate baseline environment required')
     with tempfile.TemporaryDirectory(prefix='core-codec-contract-') as tmp:
         temp=Path(tmp); old=temp/'baseline'; old.mkdir(); provider=temp/'provider'; provider.mkdir()
         # Checkout only source bytes from the selected commit; never execute hooks.
@@ -67,7 +67,7 @@ def check(root, baseline):
         driver=temp/'driver.py'; driver.write_text(DRIVER)
         tenant=str(uuid.uuid4())
         def run(source, action, *args):
-            result=subprocess.check_output([sys.executable,'-I',str(driver),str(source/'src'),str(provider),tenant,action,*args],cwd=temp,timeout=30)
+            result=subprocess.check_output([sys.executable,'-I','-S',str(driver),str(source/'src'),str(provider),tenant,action,*args],cwd=temp,timeout=30)
             return json.loads(result)
         first=run(old,'put','baseline','none')
         assert run(root,'get')==first
@@ -79,6 +79,7 @@ def check(root, baseline):
         assert run(old,'delete',third['revision'])=={'deleted':True}
         assert run(root,'get') is None and not list(provider.iterdir())
         print(json.dumps({'baseline':baseline,'candidate':git('rev-parse','HEAD').decode().strip(),
+                          'baseline_lock_sha256':hashlib.sha256(git('show', baseline+':uv.lock')).hexdigest(),
                           'lock_sha256':hashlib.sha256((root/'uv.lock').read_bytes()).hexdigest(),
                           'storage_codec_contract':'passed','provider':'file double'}))
 

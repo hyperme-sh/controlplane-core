@@ -259,6 +259,10 @@ wheel installed outside the checkout, and from a wheel rebuilt from the
 source archive. The two wheel payloads must match. It also runs `tests_tools`
 and exports the packaged `api` runtime contract.
 
+PR CI compares the Storage record codec at the base and candidate revisions
+using their own domain source. The comparison runs without site packages and
+uses a file-backed provider double.
+
 ```sh
 TEST_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/postgres' \
   bash scripts/check-package.sh --fixtures
