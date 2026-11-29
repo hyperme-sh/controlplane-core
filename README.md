@@ -50,7 +50,8 @@ libraries:
   IP in the `Host` header still returns readiness.
 - `POST /api/v1/tenants/` provisions the tenant's default roles and initial
   admin in the same request transaction as the tenant. The request handles the
-  admin password. The background domain update receives the subdomain alone.
+  admin password. The PostgreSQL domain job receives only the tenant ID and
+  subdomain.
 - The operator console domain (`api.domain.operator`) holds bans, claim checks,
   operator mail, peer-plane rows, and the operator population map. Console
   access requires an explicit `operator:console` permission. Host and renter
@@ -142,10 +143,12 @@ Core serves HTTP responses directly, with no shared response cache.
 `GET /api/v1/health/` and `GET /version` do not require a bearer token.
 Account, tenant, and billing routes do.
 
-For an older installation that still has tenant creation jobs pending, let its
-current worker complete those jobs before retiring that worker. Those jobs
-provision the original tenant admin and may contain the submitted password.
-Keep those messages with the original worker and out of the PostgreSQL queue.
+The Core HTTP process also runs the job worker against `controlplane_core.jobs`
+in its existing database. Apply the [controlplane-db Core job schema](https://github.com/hyperme-sh/controlplane-db/pull/65)
+with the restricted runtime role before starting this build. Tenant mutations
+and their jobs commit together. Core claims due rows with `FOR UPDATE SKIP
+LOCKED`. Failed jobs retry after one minute and stop after five attempts.
+Provider calls can repeat if the worker stops before the database commits.
 
 ```sh
 curl -sS http://127.0.0.1:8000/api/v1/health/

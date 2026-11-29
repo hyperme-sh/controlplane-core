@@ -3,14 +3,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import text
 
-from api.common.dtos.worker_dto import WorkerPayloadDto
 from controlplane_api.exceptions import ApiBaseException, InvalidOperationException
 from controlplane_api.utils import get_host_main_domain_name, get_logger
 from api.core.container import get_role_service, get_tenant_service, get_user_service
 from api.core.exceptions import InvalidSubdomainException, TenantNotFoundException
 from api.domain.dtos.tenant_dto import CreateTenantResponseDto, FeatureDto, SubdomainAvailabilityDto, TenantDto, TenantListDto, CreateTenantDto, UpdateTenantDto, UpdateTenantResponseDto
-from api.domain.entities.tenant import Subdomain, Tenant
+from api.domain.entities.tenant import Subdomain
 from controlplane_api.permissions import Permission
+from api.infrastructure.messaging.core_jobs import enqueue_job
 from api.infrastructure.persistence.db_session import get_db_session
 from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
 from api.infrastructure.security.current_user import CurrentUser
@@ -19,7 +19,6 @@ from api.usecases.role_service import RoleService
 from api.usecases.tenant_admin import provision_tenant_admin
 from api.usecases.tenant_service import TenantService
 from api.usecases.user_service import UserService
-from api.infrastructure.messaging.celery_worker import handle_post_tenant_creation, handle_post_tenant_deletion, handle_tenant_dns_update
 
 logger = get_logger(__name__)
 
@@ -50,7 +49,7 @@ async def create_tenant(
         await set_current_tenant_id_guc(session, tenant_id)
         await provision_tenant_admin(tenant_id, data, roles=roles, users=users)
         await set_current_tenant_id_guc(session, UUID(previous) if previous else None)
-        handle_post_tenant_creation.delay(domain=str(data.subdomain))
+        await enqueue_job("add-domain", tenant_id=tenant_id, domain=data.subdomain)
     return CreateTenantResponseDto(id=str(tenant_id))
 
 
@@ -60,21 +59,13 @@ async def delete_tenant(
     service: TenantService = Depends(get_tenant_service),
     _bool: bool = Depends(check_permissions_for_current_role(required_permissions=[Permission.HOST_MANAGE_TENANTS]))
 ):
-    try:
-        tenant: Tenant = await service.get_tenant_by_id(tenant_id=id)
-        tenant_doc = TenantDto(**tenant.model_dump())
-        payload=WorkerPayloadDto(
-            label="post-tenant-deletion",
-            data=tenant_doc,
-            tenant_id=id
-        )
+    async with get_db_session().begin_nested():
+        tenant = await service.get_tenant_by_id(tenant_id=id)
+        domains = {tenant.subdomain, tenant.custom_domain} - {None, ""}
         await service.delete_tenant(tenant_id=id)
-        handle_post_tenant_deletion.delay(payload=payload.model_dump_json())
-        return status.HTTP_202_ACCEPTED
-    except TenantNotFoundException as e:
-        raise e
-    except Exception as e:
-        raise ApiBaseException(f"Failed to delete tenant: {str(e)}")
+        for domain in sorted(domains):
+            await enqueue_job("remove-domain", tenant_id=UUID(id), domain=domain)
+    return status.HTTP_202_ACCEPTED
 
 
 @router.get("/search_by_name/{name}", response_model=TenantDto, status_code=status.HTTP_200_OK)
@@ -143,14 +134,6 @@ async def update_tenant_dns_record(
             message="Your custom domain is already active. If you want to change it, please contact support."
         )
     
-    payload=WorkerPayloadDto[dict[str, str]](
-        label="update-tenant-dns",
-        data={
-            "custom_domain": data.custom_domain,
-            "user_id": str(current_user.id),
-        },
-        tenant_id=str(tenant.id)
-    )
     fields: dict = {
         "custom_domain": data.custom_domain,
         "custom_domain_status": (
@@ -159,10 +142,12 @@ async def update_tenant_dns_record(
     }
     if data.is_active is not None:
         fields["is_active"] = data.is_active
-    await tenant_service.update_tenant_fields(tenant_id, fields)
-    handle_tenant_dns_update.delay(
-        payload=payload.model_dump_json()
-    )
+    async with get_db_session().begin_nested():
+        await tenant_service.update_tenant_fields(tenant_id, fields)
+        if data.custom_domain is not None:
+            await _enqueue_dns(tenant_id, data.custom_domain, current_user)
+    if data.custom_domain is None:
+        return UpdateTenantResponseDto(message="Custom domain cleared.")
     return UpdateTenantResponseDto(
         message="We have received your request. The changes will reflect in a few minutes. And email notification will be sent."
     )
@@ -175,21 +160,10 @@ async def check_dns_status(
     _bool: bool = Depends(check_permissions_for_current_role(required_permissions=[Permission.HOST_MANAGE_TENANTS, Permission.MANAGE_TENANT_SETTINGS]))
 ):
     tenant_doc = await tenant_service.get_tenant_by_id(tenant_id)
-    payload=WorkerPayloadDto[dict[str, str]](
-        label="update-tenant-dns",
-            data={
-                "custom_domain": tenant_doc.custom_domain,
-                "user_id": str(current_user.id),
-            },
-            tenant_id=str(tenant_doc.id)
-        )
     if not tenant_doc.custom_domain:
         raise InvalidOperationException("No custom domain is set for this tenant.")
     
     if tenant_doc.custom_domain_status == "activation-progress":
-        handle_tenant_dns_update.delay(
-            payload=payload.model_dump_json()
-        )
         return UpdateTenantResponseDto(
             message="Your custom domain activation is still in progress. Please wait until it is processed."
         )
@@ -200,16 +174,21 @@ async def check_dns_status(
         )
     
     if tenant_doc.custom_domain_status == "failed":
-        
-        handle_tenant_dns_update.delay(
-            payload=payload.model_dump_json()
-        )
+        await _enqueue_dns(tenant_id, tenant_doc.custom_domain, current_user)
         return UpdateTenantResponseDto(
             message="Your custom domain activation previously failed. Please update your DNS settings and try again."
         )
 
     return UpdateTenantResponseDto(
         message="DNS status check completed successfully."
+    )
+
+
+async def _enqueue_dns(tenant_id: str, domain: str, user: CurrentUser) -> None:
+    await enqueue_job(
+        "verify-dns", tenant_id=UUID(tenant_id), domain=domain,
+        requester_id=UUID(str(user.id)),
+        requester_tenant_id=UUID(str(user.tenant_id)) if user.tenant_id else None,
     )
 
 @router.put("/{tenant_id}", response_model=None, status_code=status.HTTP_204_NO_CONTENT)

@@ -5,11 +5,11 @@
     "controlplane-core": {
       "version": "0.1.0",
       "contract": "contract.json",
-      "contract_sha256": "875940c1107887e350cd339b674e08d8600581bcf3813657dfc06fec2fed1d5b",
+      "contract_sha256": "73d479299afaccddb6dc6fdf6d5e18d57b67703050c19c27bd18da3b9406bf96",
       "artifact": {
         "kind": "package",
-        "uri": "urn:sha256:050f818ab6de535b834985531c51d749b06dbf9bc96a56cb3b7388ac498d7cdb",
-        "sha256": "050f818ab6de535b834985531c51d749b06dbf9bc96a56cb3b7388ac498d7cdb"
+        "uri": "urn:sha256:8da527afcef1c1a823dd6f3d39a9278d941ec6ca70ba45746863e1b63f9cb8e8",
+        "sha256": "8da527afcef1c1a823dd6f3d39a9278d941ec6ca70ba45746863e1b63f9cb8e8"
       }
     }
   }

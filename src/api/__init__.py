@@ -36,6 +36,7 @@ from api.interfaces.api_controllers.branding_endpoint import router as branding_
 
 from controlplane_api.logging import configure_logging
 from controlplane_api.config import settings
+from api.infrastructure.messaging.core_jobs import core_job_worker
 from api.infrastructure.messaging.tenant_event_publisher import (
     install_tenant_event_publisher,
     shutdown_tenant_event_publisher,
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI):
     await install_tenant_event_publisher(service_name=settings.service_name)
 
     async with AsyncExitStack() as stack:
+        await stack.enter_async_context(core_job_worker(maker))
         try:
             from controlplane_edge.grpc_server import grpc_server_lifespan
             from controlplane_edge.edge_settings import GatewayCrossCuttingSettings

@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, call
+from unittest.mock import AsyncMock, call
 from uuid import uuid4
 
 import pytest
@@ -32,10 +32,10 @@ async def test_tenant_create_handles_credentials_in_the_request(monkeypatch, adm
     session = SimpleNamespace(begin_nested=transaction, scalar=AsyncMock(return_value=str(request_tenant)))
     service = SimpleNamespace(create_tenant=AsyncMock(return_value=new_tenant))
     scope = AsyncMock()
-    queue = Mock()
+    queue = AsyncMock()
     monkeypatch.setattr(tenant_endpoint, "get_db_session", lambda: session)
     monkeypatch.setattr(tenant_endpoint, "set_current_tenant_id_guc", scope)
-    monkeypatch.setattr(tenant_endpoint.handle_post_tenant_creation, "delay", queue)
+    monkeypatch.setattr(tenant_endpoint, "enqueue_job", queue)
 
     async def create_role(role):
         assert role.tenant_id == str(new_tenant)
@@ -62,12 +62,12 @@ async def test_tenant_create_handles_credentials_in_the_request(monkeypatch, adm
         with pytest.raises(InvalidOperationException, match="Admin creation refused"):
             await tenant_endpoint.create_tenant(data, service=service, roles=roles, users=users, _bool=True)
         assert state == ["begin", "rollback"]
-        queue.assert_not_called()
+        queue.assert_not_awaited()
     else:
         result = await tenant_endpoint.create_tenant(data, service=service, roles=roles, users=users, _bool=True)
         assert result.id == str(new_tenant)
         assert state == ["begin", "complete"]
         assert scope.await_args_list == [call(session, new_tenant), call(session, request_tenant)]
-        queue.assert_called_once_with(domain=subdomain)
+        queue.assert_awaited_once_with("add-domain", tenant_id=new_tenant, domain=subdomain)
 
     users.create_user.assert_awaited_once()
