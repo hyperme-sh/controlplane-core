@@ -19,7 +19,7 @@ manifest_digest() {
   docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
 }
 revision_label() {
-  docker buildx imagetools inspect "$1" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}'
+  docker buildx imagetools inspect "$1" --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}'
 }
 if observed=$(manifest_digest "$channel" 2>"$DOCKER_CONFIG/lookup.err"); then
   remote_revision=$(revision_label "$channel")

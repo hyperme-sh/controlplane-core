@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "line": "0.1",
+  "components": {
+    "controlplane-core": {
+      "version": "0.1.0",
+      "contract": "contract.json",
+      "contract_sha256": "1052f2a5d4030a6a5ccb80f7bc33e389c1d29f7d32f32a0ce2fad0bf9d108a73",
+      "artifact": {
+        "kind": "package",
+        "uri": "urn:sha256:a7a41644e02cc7a5917ed7e23926d1cf707f960cc34375aadab45e4710c7114e",
+        "sha256": "a7a41644e02cc7a5917ed7e23926d1cf707f960cc34375aadab45e4710c7114e"
+      }
+    }
+  }
+}
