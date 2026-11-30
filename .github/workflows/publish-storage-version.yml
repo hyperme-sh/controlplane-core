@@ -28,6 +28,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
       version_tag: ${{ env.VERSION_TAG }}
+      bundle_name: ${{ steps.bundle.outputs.name }}
     services:
       postgres:
         image: postgres:17@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1
@@ -96,7 +97,7 @@ jobs:
           bundle="$RUNNER_TEMP/storage-version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
           image=$(docker image inspect "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --format '{{.Id}}')
           docker save "$image" -o "$bundle"
-          printf 'bundle=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+          printf 'bundle=%s\nname=storage-version-%s-%s.tar\n' "$bundle" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a7726b6cfa92cd4c0c2d8dc455ed760228
         with:
           name: qualified-storage-version
@@ -117,10 +118,15 @@ jobs:
     env:
       VERSION_TAG: ${{ needs.qualify.outputs.version_tag }}
       SOURCE_SHA: ${{ needs.qualify.outputs.source_sha }}
+      ARTIFACT_DIR: ${{ runner.temp }}/version-publish-${{ github.run_id }}-${{ github.run_attempt }}
+      BUNDLE_NAME: ${{ needs.qualify.outputs.bundle_name }}
     steps:
+      - name: Prepare the publication artifact directory
+        run: mkdir -m 700 -- "$ARTIFACT_DIR"
       - uses: actions/download-artifact@ccfb7c38828483812e0e9ae6c17b64ae8f72b3d5
         with:
           name: qualified-storage-version
+          path: ${{ env.ARTIFACT_DIR }}
       - name: Publish the qualified image under the version tag
         id: registry
         env:
@@ -129,49 +135,18 @@ jobs:
           SOURCE_SHA: ${{ needs.qualify.outputs.source_sha }}
           VERSION_TAG: ${{ needs.qualify.outputs.version_tag }}
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
+          BUNDLE_PATH: ${{ env.ARTIFACT_DIR }}/${{ needs.qualify.outputs.bundle_name }}
         run: |
           set -euo pipefail
-          bundle=$(printf '%s\n' *.tar | head -n 1)
-          loaded=$(docker load -i "$bundle" | awk '/Loaded image ID:/ {print $4}')
+          [[ -f "$BUNDLE_PATH" ]]
+          loaded=$(docker load -i "$BUNDLE_PATH" | awk '/Loaded image ID:/ {print $4}')
           docker tag "$loaded" "$QUALIFIED_IMAGE_REF"
-          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/storage-version-login.XXXXXX")
-          channel="ghcr.io/${GITHUB_REPOSITORY,,}/storage:$VERSION_TAG"
-          trap 'docker image rm "$channel" >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
-          test "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$SOURCE_SHA"
-          manifest_digest() {
-            docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
-          }
-          revision_label() {
-            docker buildx imagetools inspect "$1" --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}'
-          }
-          if observed=$(manifest_digest "$channel" 2>"$DOCKER_CONFIG/lookup.err"); then
-            remote_revision=$(revision_label "$channel")
-            if [[ "$remote_revision" == "$SOURCE_SHA" ]]; then
-              digest="$observed"
-            else
-              echo "Refusing to replace $channel (revision $remote_revision) with $SOURCE_SHA" >&2
-              exit 1
-            fi
-          else
-            docker tag "$image" "$channel"
-            error=$(cat "$DOCKER_CONFIG/lookup.err")
-            if [[ "$error" == "ERROR: $channel: not found" || "$error" == "$channel: not found" ||
-                  "$error" == "no such manifest: $channel" || "$error" == "manifest unknown" ]]; then
-              pushed=$(docker push "$channel")
-              digest=$(awk '/digest: sha256:/ {print $3}' <<< "$pushed")
-            else
-              printf '%s\n' "$error" >&2
-              exit 1
-            fi
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            [[ "$(manifest_digest "$channel")" == "$digest" ]]
-          fi
-          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          bash scripts/publish-version-runtime.sh
       - name: Remove job-owned local storage image
         if: always()
-        run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+        run: |
+          docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+          rm -rf -- "$ARTIFACT_DIR"
 
   qualified-oci:
     name: Qualified OCI ${{ needs.publish.outputs.digest }}
