@@ -21,7 +21,8 @@ COPY --from=build /build/legal /usr/share/doc/controlplane-core
 ENV PATH=/opt/storage/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ARG GIT_SHA
 ARG WHEEL_SHA256
-LABEL org.opencontainers.image.revision=${GIT_SHA} sh.hyperme.qualified-wheel-sha256=${WHEEL_SHA256}
+LABEL org.opencontainers.image.source="https://github.com/hyperme-sh/controlplane-core" \
+      org.opencontainers.image.revision=${GIT_SHA} sh.hyperme.qualified-wheel-sha256=${WHEEL_SHA256}
 ENV GIT_SHA=${GIT_SHA} SERVICE_NAME=tenant-storage
 USER 65532:65532
 EXPOSE 8000

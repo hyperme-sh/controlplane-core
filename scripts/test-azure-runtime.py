@@ -40,9 +40,6 @@ class AzureRuntimeContract(unittest.TestCase):
         definitions = PUBLISH.split('          manifest_digest() {\n', 1)[1]
         definitions = definitions.split('          [[ "$(manifest_digest "$source")"', 1)[0]
         script = textwrap.dedent('          manifest_digest() {\n' + definitions)
-        # Some owners publish their own GHCR version before the Azure mirror.
-        # The test only exercises the target creation function.
-        script = script.partition('ensure_version "$source"')[0]
         mock = r'''
 docker() {
   case "$1 $2 $3" in
@@ -69,11 +66,15 @@ docker() {
                         ['bash', '-euo', 'pipefail', '-c',
                          mock + script + '\nensure_version "fixture.azurecr.io/test:v1.2.3"'],
                         env={'STATUS': status, 'DIGEST': 'sha256:' + 'a' * 64,
-                             'DOCKER_CONFIG': temp, 'CALLS': str(calls)},
+                             'DOCKER_CONFIG': temp, 'CALLS': str(calls),
+                             'source': 'ghcr.io/hyperme-sh/controlplane-core/storage:v1.2.3'},
                         capture_output=True, text=True, check=False,
                     )
                     self.assertEqual(result.returncode == 0, success, result.stderr)
                     self.assertEqual(calls.exists(), copy)
+                    if copy:
+                        self.assertTrue(calls.read_text().rstrip().endswith(
+                            " ghcr.io/hyperme-sh/controlplane-core/storage:v1.2.3"))
 
 
 if __name__ == '__main__':
