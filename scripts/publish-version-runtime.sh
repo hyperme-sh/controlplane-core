@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Local helper mirroring the inline publish job in publish-storage-version.yml.
+# CI does not check out or execute repository scripts in the publish job.
 set -euo pipefail
 : "${GITHUB_REPOSITORY:?}"
 : "${GITHUB_SHA:?}"
