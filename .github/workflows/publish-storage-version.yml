@@ -54,10 +54,19 @@ jobs:
           ref: ${{ env.VERSION_TAG }}
       - name: Record the qualified source revision
         id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sha=$(git rev-parse HEAD)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION_TAG" --jq .sha)
+          [[ "$sha" == "$tag_sha" ]]
+          package_version=${VERSION_TAG#v}
+          grep -qxF "version = \"${package_version}\"" pyproject.toml
           printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+      - name: Reject workflow dispatch from the wrong ref
+        if: github.event_name == 'workflow_dispatch'
+        run: '[[ "$GITHUB_REF" == "refs/tags/$VERSION_TAG" ]]'
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           enable-cache: false
@@ -100,7 +109,6 @@ jobs:
   publish:
     needs: qualify
     permissions:
-      contents: read
       packages: write
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -110,11 +118,6 @@ jobs:
       VERSION_TAG: ${{ needs.qualify.outputs.version_tag }}
       SOURCE_SHA: ${{ needs.qualify.outputs.source_sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts
-          sparse-checkout-cone-mode: true
       - uses: actions/download-artifact@ccfb7c38828483812e0e9ae6c17b64ae8f72b3d5
         with:
           name: qualified-storage-version
@@ -123,13 +126,49 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_SHA: ${{ needs.qualify.outputs.source_sha }}
+          SOURCE_SHA: ${{ needs.qualify.outputs.source_sha }}
+          VERSION_TAG: ${{ needs.qualify.outputs.version_tag }}
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           bundle=$(printf '%s\n' *.tar | head -n 1)
           loaded=$(docker load -i "$bundle" | awk '/Loaded image ID:/ {print $4}')
           docker tag "$loaded" "$QUALIFIED_IMAGE_REF"
-          bash scripts/publish-version-runtime.sh
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/storage-version-login.XXXXXX")
+          channel="ghcr.io/${GITHUB_REPOSITORY,,}/storage:$VERSION_TAG"
+          trap 'docker image rm "$channel" >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
+          test "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$SOURCE_SHA"
+          manifest_digest() {
+            docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
+          }
+          revision_label() {
+            docker buildx imagetools inspect "$1" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}'
+          }
+          if observed=$(manifest_digest "$channel" 2>"$DOCKER_CONFIG/lookup.err"); then
+            remote_revision=$(revision_label "$channel")
+            if [[ "$remote_revision" == "$SOURCE_SHA" ]]; then
+              digest="$observed"
+            else
+              echo "Refusing to replace $channel (revision $remote_revision) with $SOURCE_SHA" >&2
+              exit 1
+            fi
+          else
+            docker tag "$image" "$channel"
+            error=$(cat "$DOCKER_CONFIG/lookup.err")
+            if [[ "$error" == "ERROR: $channel: not found" || "$error" == "$channel: not found" ||
+                  "$error" == "no such manifest: $channel" || "$error" == "manifest unknown" ]]; then
+              pushed=$(docker push "$channel")
+              digest=$(awk '/digest: sha256:/ {print $3}' <<< "$pushed")
+            else
+              printf '%s\n' "$error" >&2
+              exit 1
+            fi
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            [[ "$(manifest_digest "$channel")" == "$digest" ]]
+          fi
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
       - name: Remove job-owned local storage image
         if: always()
         run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true

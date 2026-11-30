@@ -54,8 +54,8 @@ jobs:
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN")
           attempt=$(jq -er --arg sha "$revision" --arg version "$VERSION_TAG" '
-            select((.head_sha == $sha or .event == "workflow_dispatch")
-                   and (.head_branch == $version or .event == "workflow_dispatch" or .event == "push")
+            select(.head_sha == $sha
+                   and (.head_branch == $version or .event == "push")
                    and .path == ".github/workflows/publish-storage-version.yml"
                    and .conclusion == "success")
             | .run_attempt | select(type == "number" and . > 0)
