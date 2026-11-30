@@ -49,6 +49,7 @@ jobs:
         run: >-
           bash scripts/anonymous-command.sh env
           RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR"
+          GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY"
           TEST_EVIDENCE_DIR="$TEST_EVIDENCE_DIR"
           TEST_DATABASE_URL="$TEST_DATABASE_URL"
           bash scripts/check-package.sh --contracts

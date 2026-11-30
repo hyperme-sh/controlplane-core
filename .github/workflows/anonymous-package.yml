@@ -35,7 +35,9 @@ jobs:
         env:
           CORE_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
         run: |
-          bash scripts/anonymous-command.sh env RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR" CORE_BASE_REVISION="$CORE_BASE_REVISION" bash -e <<'SH'
+          bash scripts/anonymous-command.sh env \
+            RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR" CORE_BASE_REVISION="$CORE_BASE_REVISION" \
+            GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" bash -e <<'SH'
           bash scripts/check-package.sh --contracts
           .venv/bin/python scripts/check-storage-skew.py --baseline "$CORE_BASE_REVISION"
           SH
