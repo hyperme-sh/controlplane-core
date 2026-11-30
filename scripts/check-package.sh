@@ -90,9 +90,9 @@ fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")
 
 # Provide the candidate declaration from the same wheel that passed package checks.
+python3 scripts/export_release_contract.py "$scratch"/dist/*.whl \
+  --output "$scratch/release-candidate" --release-candidate
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  python3 scripts/export_release_contract.py "$scratch"/dist/*.whl \
-    --output "$scratch/release-candidate" --release-candidate
   for file in release.json contract.json; do
     {
       printf '### Release candidate %s\n\n```json\n' "$file"
