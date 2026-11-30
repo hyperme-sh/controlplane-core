@@ -725,3 +725,9 @@ TURN and MediaMTX must use one authoritative tenant database across all regions.
 This consumer does not itself police packets; Infra owns the separate namespace
 packet-limit controller. Direct P2P traffic and disabled company seeding do not
 use this path. Existing native room authority checks remain mandatory.
+
+## Container image selection
+
+Container builds and CI select images by version or channel tag. CI checks
+Dockerfiles, Compose files, and workflow image declarations for digest selectors.
+A resolved digest may be recorded as provenance.
