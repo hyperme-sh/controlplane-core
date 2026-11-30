@@ -37,12 +37,20 @@ class AzureRuntimeContract(unittest.TestCase):
         self.assertIn('needs.sign.outputs.manifest', publish)
 
     def test_version_copy_distinguishes_missing_drift_and_provider_failure(self):
-        definitions = PUBLISH.split('          manifest_digest() {\n', 1)[1]
-        definitions = definitions.split('          [[ "$(manifest_digest "$source")"', 1)[0]
-        script = textwrap.dedent('          manifest_digest() {\n' + definitions)
-        # Some owners publish their own GHCR version before the Azure mirror.
-        # The test only exercises the target creation function.
-        script = script.partition('ensure_version "$source"')[0]
+        part = PUBLISH.split('          manifest_digest() {\n', 1)[1]
+        manifest_body = part.split('\n          }\n', 1)[0]
+        ensure_target_body = part.split('          ensure_target() {\n', 1)[1].split('\n          }\n', 1)[0]
+        script = textwrap.dedent(
+            f'''          manifest_digest() {{
+            {manifest_body}
+          }}
+          ensure_target() {{
+            {ensure_target_body}
+          }}
+          source="ghcr.io/example/storage:v1.2.3"
+          target="fixture.azurecr.io/test:v1.2.3"
+          '''
+        )
         mock = r'''
 docker() {
   case "$1 $2 $3" in
@@ -67,7 +75,7 @@ docker() {
                     calls = Path(temp) / status
                     result = subprocess.run(
                         ['bash', '-euo', 'pipefail', '-c',
-                         mock + script + '\nensure_version "fixture.azurecr.io/test:v1.2.3"'],
+                         mock + script + '\nensure_target'],
                         env={'STATUS': status, 'DIGEST': 'sha256:' + 'a' * 64,
                              'DOCKER_CONFIG': temp, 'CALLS': str(calls)},
                         capture_output=True, text=True, check=False,
