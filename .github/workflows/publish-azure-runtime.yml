@@ -48,15 +48,10 @@ jobs:
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN")
           attempt=$(jq -er --arg sha "$revision" --arg version "$VERSION_TAG" '
             select(.head_sha == $sha and .head_branch == "main" and .event == "push"
+                   and .head_repository.full_name == .repository.full_name
                    and .path == ".github/workflows/package.yml" and .conclusion == "success")
             | .run_attempt | select(type == "number" and . > 0)
           ' <<< "$run")
-          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-admission.yml/runs" \
-            -f event=push -f branch="$VERSION_TAG" -f head_sha="$revision" --paginate --slurp |
-            jq -e --arg tag "$VERSION_TAG" --arg sha "$revision" '
-              [.[].workflow_runs[] | select(.head_branch == $tag and .head_sha == $sha and .event == "push")]
-              | max_by(.id) | .conclusion == "success"
-            ' >/dev/null
           digest=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/attempts/$attempt/jobs" |
             jq -er '[.[].jobs[] | select(.conclusion == "success" and (.name | test("^Qualified OCI sha256:[a-f0-9]{64}$")))
               | .name | sub("^Qualified OCI "; "")] | select(length == 1) | .[0]')
@@ -110,7 +105,7 @@ jobs:
     needs: [sign, verify]
     permissions:
       contents: read
-      packages: write
+      packages: read
       id-token: write
     uses: ./.github/workflows/publish-azure-runtime-image.yml
     with:

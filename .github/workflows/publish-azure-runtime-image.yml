@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      packages: read
       id-token: write
     env:
       VERSION_TAG: ${{ inputs.version }}
@@ -52,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           registry=${ACR_NAME:?Configure the designated release registry}
           [[ "$registry" =~ ^[a-z0-9]{5,50}$ ]]
           server="$registry.azurecr.io"
@@ -74,14 +75,13 @@ jobs:
               error=$(cat "$DOCKER_CONFIG/lookup.err")
               if [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
                     "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]; then
-                docker buildx imagetools create --prefer-index=false --tag "$ref" "ghcr.io/hyperme-sh/controlplane-core/storage@$DIGEST"
+                docker buildx imagetools create --prefer-index=false --tag "$ref" "$source"
               else
                 printf '%s\n' "$error" >&2
                 return 1
               fi
             fi
           }
-          ensure_version "$source"
           [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
           ensure_version "$target"
           [[ "$(manifest_digest "$target")" == "$DIGEST" ]]

@@ -1,0 +1,98 @@
+name: Publish the qualified Core Storage version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing authorized Core Storage source tag (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
+      qualification_run:
+        description: Successful main package run that published the qualified image
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: core-storage-stable-publication
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'hyperme-sh/controlplane-core' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 8
+    outputs:
+      image-tag: ${{ steps.source.outputs.image-tag }}
+      source-revision: ${{ steps.source.outputs.source-revision }}
+      image-digest: ${{ steps.source.outputs.image-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the source tag and the qualifying main run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ inputs.version }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
+        run: python3 scripts/verify-storage-qualification.py "$VERSION_TAG" "$QUALIFICATION_RUN" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    permissions:
+      packages: write
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - name: Copy the retained image to the authorized version tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ inputs.version }}
+          SOURCE_TAG: ${{ needs.verify.outputs.image-tag }}
+          SOURCE_REVISION: ${{ needs.verify.outputs.source-revision }}
+          DIGEST: ${{ needs.verify.outputs.image-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$SOURCE_REVISION" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$SOURCE_TAG" =~ ^sha-$SOURCE_REVISION-[1-9][0-9]*-[1-9][0-9]*$ ]]
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          repository=ghcr.io/hyperme-sh/controlplane-core/storage
+          source="$repository:$SOURCE_TAG"
+          target="$repository:$VERSION_TAG"
+
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/storage-version-login.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+          manifest_digest() {
+            docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
+          }
+
+          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
+          docker buildx imagetools inspect "$source" --format '{{json .Image}}' |
+            jq -e --arg revision "$SOURCE_REVISION" '
+              .config.Labels["org.opencontainers.image.revision"] == $revision
+              and .config.Labels["org.opencontainers.image.source"] == "https://github.com/hyperme-sh/controlplane-core"
+            ' >/dev/null
+          if observed=$(manifest_digest "$target" 2>"$DOCKER_CONFIG/lookup.err"); then
+            [[ "$observed" == "$DIGEST" ]]
+          else
+            error=$(cat "$DOCKER_CONFIG/lookup.err")
+            if [[ "$error" == "ERROR: $target: not found" || "$error" == "$target: not found" ||
+                  "$error" == "no such manifest: $target" || "$error" == "manifest unknown" ]]; then
+              docker buildx imagetools create --prefer-index=false --tag "$target" "$source"
+            else
+              printf '%s\n' "$error" >&2
+              exit 1
+            fi
+          fi
+          [[ "$(manifest_digest "$target")" == "$DIGEST" ]]
+          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
+          printf '%s identifies %s from %s\n' "$target" "$DIGEST" "$SOURCE_REVISION" >> "$GITHUB_STEP_SUMMARY"

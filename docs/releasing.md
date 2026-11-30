@@ -1,7 +1,23 @@
 # Releasing controlplane-core
 
-This repository has no package or wheel distribution and no standalone container image. Service releases are the container images of the consuming services, tagged with channel or version tags only.
+Core owns the standalone `ghcr.io/hyperme-sh/controlplane-core/storage` image.
+Main package CI builds and qualifies it once, retains it under
+`sha-<commit>-<run-id>-<attempt>`, and advances the moving `storage:test` channel
+when the qualification still belongs to current main. Wheels and source
+archives are build inputs for the runtime image.
 
-Pull-request version policy still checks the declared version line. Tag-time admission, when used, stays in `.github/workflows/release-admission.yml`. That workflow does not publish. The former package release-channel workflow has been removed.
+After the owner explicitly authorizes a stable version, dispatch
+[**Publish the qualified Core Storage version**](https://github.com/hyperme-sh/controlplane-core/actions/workflows/publish-storage-version.yml)
+from main. Supply the existing Git version tag `vMAJOR.MINOR.PATCH` and the
+successful main package run for its exact commit. The retained tag must have
+been published by that run. The publisher copies the retained tag to the
+authorized GHCR version after verifying its source and recorded digest. An
+existing version tag must match the same qualified manifest.
 
-Public container publication and the remaining Apache repositories are tracked in [FyberLabs/infra#993](https://github.com/FyberLabs/infra/issues/993).
+For a separately authorized Azure mirror, use **Publish the qualified runtime
+version to Azure** with the same version and qualification run. This workflow
+verifies the existing GHCR version tag, attests the publication manifest, and
+copies it to ACR under the same version.
+
+Spanopticon selects the published version tag and handles its own admission.
+See [release compatibility](release-policy.md) for the owner contracts.

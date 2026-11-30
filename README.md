@@ -275,10 +275,8 @@ TEST_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/postgres' \
 revisions) and does not fetch those dependencies from git. That is the
 pull-request lane.
 
-These checks cover this package. They do not decide live Hypermesh provider
-behavior or a full plane deployment. `integration/test_metrics_deployment.py`
-reads a Spanopticon deployment checkout from `SPANOPTICON_CHECKOUT` and is
-outside the package suite.
+These checks cover the Core package and its contracts. Consumers qualify their
+own deployments with the published Core artifact.
 
 Release channels and version tags are described in
 [docs/releasing.md](docs/releasing.md). Compatibility rules for the shared
@@ -286,13 +284,12 @@ line are in [docs/release-policy.md](docs/release-policy.md).
 
 ## Release and versioning
 
-The distribution version is **0.1.0** (`pyproject.toml`). Development uses the
-exact git pins in that file and in `uv.lock`; a previous GitHub release is not
-required to build or test. Pushes to `main` retain the tested wheel and sdist
-and then discards temporary distribution files. Automatic package
-prereleases are not published. A stable package, when used, is an explicit
-`vMAJOR.MINOR.PATCH` tag, checked against an accepted baseline. Details
-are in [docs/releasing.md](docs/releasing.md).
+The distribution version and exact dependency pins are in `pyproject.toml` and
+`uv.lock`. Core builds its standalone Storage runtime from the package qualified
+in CI. For stable versions, **Publish the qualified Core Storage version**
+selects the retained image by tag and verifies the recorded digest before
+publication. Read [the release instructions](docs/releasing.md) for the
+qualification inputs, TEST channel and version rules.
 
 ## License
 
@@ -729,8 +726,9 @@ use this path. Existing native room authority checks remain mandatory.
 ## Verify an Azure runtime release
 
 The main-only **Publish the qualified runtime version to Azure** workflow
-publishes the qualified image under the authorized `vX.Y.Z` in the release
-registry. Supply the successful main `package.yml` run that qualified the version.
+mirrors a published Core Storage `vX.Y.Z` tag from GHCR after verifying its
+qualified digest. Supply the successful main `package.yml` run that qualified
+the version.
 The publisher records the attested manifest in its successful run summary.
 
 Decode the base64 value labeled `ACR manifest base64` in that summary:

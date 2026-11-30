@@ -43,14 +43,15 @@ and live-provider validation remain separate from package checks.
 
 ## Package publication permission boundary
 
-Source/package validation keeps its existing runner policy and read-only contents.
-The separate `.github/workflows/release.yml` publication job is the narrow exception:
-it may use `contents: write` and `actions: read` on disposable `ubuntu-24.04` workers
-solely through the exact-pinned shared package publisher. It must not check out or
-execute this repository's code, install its packages, or receive private dependency
-or deployment credentials. This hosted publication exception does not authorize
-moving secret-bearing validation to another runner group. Stable publication must
-retain any configured release-admission prerequisite for the exact tag/commit.
+Package validation keeps its existing runner policy. The main-only **Publish the
+qualified Core Storage version** workflow verifies the existing authorized tag
+and exact main qualification in a read-only job. Only the separate copy job has
+`packages: write`. It uses the qualifying run's retained image tag and verifies
+the recorded digest without checking out source or rebuilding the runtime.
+
+Components never call, pin or import workflows or code from their parent or
+consumer repository. The parent pulls the component's version-tagged artifact
+and runs its own admission.
 
 ## GitHub approval policy
 
