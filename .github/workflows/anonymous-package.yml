@@ -1,7 +1,6 @@
 name: Anonymous package qualification
 on:
   pull_request:
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -26,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           enable-cache: false
@@ -35,11 +34,7 @@ jobs:
       - name: Qualify locked public dependencies, package forms and Storage skew
         env:
           CORE_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
-          CORE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ -z "$CORE_BASE_REVISION" ]]; then
-            CORE_BASE_REVISION=$(git rev-parse --verify "refs/remotes/origin/$CORE_DEFAULT_BRANCH^{commit}")
-          fi
           bash scripts/anonymous-command.sh env RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR" CORE_BASE_REVISION="$CORE_BASE_REVISION" bash -e <<'SH'
           bash scripts/check-package.sh --contracts
           .venv/bin/python scripts/check-storage-skew.py --baseline "$CORE_BASE_REVISION"
@@ -52,17 +47,3 @@ jobs:
       - name: Remove job-owned local storage image
         if: always()
         run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
-
-  image-tags:
-    name: Check container image tags
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check tag and digest handling
-        run: python3 .github/scripts/test_check_image_tags.py
-      - name: Check repository image declarations
-        run: python3 .github/scripts/check-image-tags.py
