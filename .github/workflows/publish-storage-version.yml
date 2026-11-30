@@ -1,4 +1,4 @@
-name: Release storage image
+name: Publish storage version
 
 on:
   push:
@@ -15,10 +15,9 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  qualify:
     permissions:
       contents: read
-      packages: write
     concurrency:
       group: storage-version-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}-${{ github.repository }}
       cancel-in-progress: false
@@ -26,6 +25,9 @@ jobs:
     timeout-minutes: 25
     env:
       VERSION_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+      version_tag: ${{ env.VERSION_TAG }}
     services:
       postgres:
         image: postgres:17@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1
@@ -50,6 +52,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ env.VERSION_TAG }}
+      - name: Record the qualified source revision
+        id: source
+        run: |
+          sha=$(git rev-parse HEAD)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          printf 'GITHUB_SHA=%s\n' "$sha" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           enable-cache: false
@@ -70,12 +79,66 @@ jobs:
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
           STORAGE_TEST_DATABASE_URL: postgresql+psycopg://postgres:package-test-only@host.docker.internal:${{ job.services.postgres.ports['5432'] }}/postgres
         run: bash scripts/check-container.sh
+      - name: Retain the qualified image for publication
+        id: bundle
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/storage-version-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
+          image=$(docker image inspect "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --format '{{.Id}}')
+          docker save "$image" -o "$bundle"
+          printf 'bundle=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a7726b6cfa92cd4c0c2d8dc455ed760228
+        with:
+          name: qualified-storage-version
+          path: ${{ steps.bundle.outputs.bundle }}
+          retention-days: 1
+      - name: Remove job-owned local storage image
+        if: always()
+        run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+
+  publish:
+    needs: qualify
+    permissions:
+      packages: write
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.registry.outputs.digest }}
+    env:
+      VERSION_TAG: ${{ needs.qualify.outputs.version_tag }}
+      SOURCE_SHA: ${{ needs.qualify.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: true
+      - uses: actions/download-artifact@ccfb7c38828483812e0e9ae6c17b64ae8f72b3d5
+        with:
+          name: qualified-storage-version
       - name: Publish the qualified image under the version tag
         id: registry
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash scripts/publish-version-runtime.sh
+        run: |
+          set -euo pipefail
+          bundle=$(printf '%s\n' *.tar | head -n 1)
+          loaded=$(docker load -i "$bundle" | awk '/Loaded image ID:/ {print $4}')
+          docker tag "$loaded" "$QUALIFIED_IMAGE_REF"
+          GITHUB_SHA="$SOURCE_SHA" bash scripts/publish-version-runtime.sh
       - name: Remove job-owned local storage image
         if: always()
         run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+
+  qualified-oci:
+    name: Qualified OCI ${{ needs.publish.outputs.digest }}
+    needs: publish
+    if: needs.publish.outputs.digest != ''
+    permissions: {}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    steps:
+      - name: Confirm the qualified manifest identifier
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'

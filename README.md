@@ -289,9 +289,9 @@ exact git pins in that file and in `uv.lock`; a previous GitHub release is not
 required to build or test. Pushes to `main` qualify the storage runtime and
 publish `ghcr.io/hyperme-sh/controlplane-core/storage:test` when that revision is
 still current. A `vMAJOR.MINOR.PATCH` git tag triggers
-`.github/workflows/release.yml`, which republishes the qualified image under the
-same version tag on GHCR. Patch tags may follow merges to `main`; minor or channel
-moves need owner approval. Details are in [docs/releasing.md](docs/releasing.md).
+`.github/workflows/publish-storage-version.yml`, which qualifies and publishes the
+storage image under the same version tag on GHCR. Every tag requires explicit owner
+approval. Details are in [docs/releasing.md](docs/releasing.md).
 
 ## License
 
@@ -729,7 +729,8 @@ use this path. Existing native room authority checks remain mandatory.
 
 The main-only **Publish the qualified runtime version to Azure** workflow
 publishes the qualified image under the authorized `vX.Y.Z` in the release
-registry. Supply the successful main `package.yml` run that qualified the version.
+registry. Supply the successful `publish-storage-version.yml` run that published
+the GHCR version tag.
 The publisher records the attested manifest in its successful run summary.
 
 Decode the base64 value labeled `ACR manifest base64` in that summary:
@@ -741,8 +742,8 @@ gh attestation verify runtime-release-manifest.json --repo hyperme-sh/controlpla
   --source-ref refs/heads/main
 ```
 
-Confirm that the manifest's `test_run_id` names a successful `package.yml`
-run for `source_sha`. For an authorized promotion, use
+Confirm that the manifest's `release_run_id` names a successful
+`publish-storage-version.yml` run for `source_sha`. For an authorized promotion, use
 `docker buildx imagetools inspect IMAGE:prod --format '{{printf "%s" .Manifest.Digest}}'`
 or the selected minor tag and repeat for `latest` in both registries. Each
 result must equal the signed manifest's `digest` for the promoted version.

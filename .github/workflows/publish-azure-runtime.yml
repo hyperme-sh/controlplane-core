@@ -7,8 +7,8 @@ on:
         description: Existing authorized vX.Y.Z source tag
         required: true
         type: string
-      test_run:
-        description: Successful runtime qualification run for this version
+      release_run:
+        description: Successful publish-storage-version workflow run for this tag
         required: true
         type: string
 
@@ -31,30 +31,38 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION_TAG: ${{ inputs.version }}
-      TEST_RUN: ${{ inputs.test_run }}
+      RELEASE_RUN: ${{ inputs.release_run }}
     outputs:
       digest: ${{ steps.manifest.outputs.digest }}
       manifest: ${{ steps.manifest.outputs.manifest }}
     steps:
-      - name: Bind the release manifest to successful TEST qualification
+      - name: Scope Docker configuration to this job
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/acr-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 700 -- "$work" "$work/docker"
+          printf 'DOCKER_CONFIG=%s/docker\n' "$work" >> "$GITHUB_ENV"
+      - name: Bind the release manifest to the version publication run
         id: manifest
         shell: bash
         run: |
           set -euo pipefail
           [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$TEST_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$RELEASE_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION_TAG" --jq .ref)" == "refs/tags/$VERSION_TAG" ]]
           revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION_TAG" --jq .sha)
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN")
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN")
           attempt=$(jq -er --arg sha "$revision" --arg version "$VERSION_TAG" '
-            select(.head_sha == $sha and .head_branch == "main" and .event == "push"
-                   and .path == ".github/workflows/package.yml" and .conclusion == "success")
+            select(.head_sha == $sha
+                   and (.head_branch == $version or .event == "workflow_dispatch")
+                   and .path == ".github/workflows/publish-storage-version.yml"
+                   and .conclusion == "success")
             | .run_attempt | select(type == "number" and . > 0)
           ' <<< "$run")
           source="ghcr.io/${GITHUB_REPOSITORY,,}/storage:$VERSION_TAG"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          digest=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/attempts/$attempt/jobs" |
+          digest=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN/attempts/$attempt/jobs" |
             jq -er '[.[].jobs[] | select(.conclusion == "success" and (.name | test("^Qualified OCI sha256:[a-f0-9]{64}$")))
               | .name | sub("^Qualified OCI "; "")] | select(length == 1) | .[0]')
           [[ "$(docker buildx imagetools inspect "$source" --format '{{printf "%s" .Manifest.Digest}}')" == "$digest" ]]
@@ -63,8 +71,8 @@ jobs:
           path="$work/runtime-release-manifest.json"
           jq -cn --arg repository "$GITHUB_REPOSITORY" --arg image "ghcr.io/hyperme-sh/controlplane-core/storage" \
             --arg source_sha "$revision" --arg version "$VERSION_TAG" --arg digest "$digest" \
-            --arg test_run_id "$TEST_RUN" --arg acr_repository "controlplane-core" \
-            '{schema:1, $repository, $image, $acr_repository, $version, $source_sha, $digest, $test_run_id}' > "$path"
+            --arg release_run_id "$RELEASE_RUN" --arg acr_repository "controlplane-core" \
+            '{schema:1, $repository, $image, $acr_repository, $version, $source_sha, $digest, release_run_id:$release_run_id}' > "$path"
           printf 'digest=%s\npath=%s\nmanifest=%s\n' "$digest" "$path" "$(base64 -w0 "$path")" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
@@ -84,7 +92,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION_TAG: ${{ inputs.version }}
-      TEST_RUN: ${{ inputs.test_run }}
+      RELEASE_RUN: ${{ inputs.release_run }}
       DIGEST: ${{ needs.sign.outputs.digest }}
       MANIFEST: ${{ needs.sign.outputs.manifest }}
     steps:
@@ -98,8 +106,8 @@ jobs:
           gh attestation verify "$work/runtime-release-manifest.json" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-azure-runtime.yml" \
             --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
-          jq -e --arg version "$VERSION_TAG" --arg digest "$DIGEST" --arg run "$TEST_RUN" \
-            '.version == $version and .digest == $digest and .test_run_id == $run
+          jq -e --arg version "$VERSION_TAG" --arg digest "$DIGEST" --arg run "$RELEASE_RUN" \
+            '.version == $version and .digest == $digest and .release_run_id == $run
              and .image == "ghcr.io/hyperme-sh/controlplane-core/storage" and .acr_repository == "controlplane-core"' \
             "$work/runtime-release-manifest.json" >/dev/null
 
