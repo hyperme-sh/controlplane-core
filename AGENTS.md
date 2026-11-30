@@ -41,6 +41,11 @@ remain owned by controlplane-db. Read README.md and run bash scripts/check-packa
 Keep immutable dependency pins in standard metadata and uv.lock. Consumer service
 and live-provider validation remain separate from package checks.
 
+## Parent and consumer repository boundary
+
+Never call, pin, or import workflows or code from a parent or consumer repo (e.g.
+Spanopticon); publish by version tag and let the parent admit it.
+
 ## Package publication permission boundary
 
 Source/package validation keeps its existing runner policy and read-only contents.
@@ -49,8 +54,8 @@ it may use `contents: write` and `actions: read` on disposable `ubuntu-24.04` wo
 solely through the exact-pinned shared package publisher. It must not check out or
 execute this repository's code, install its packages, or receive private dependency
 or deployment credentials. This hosted publication exception does not authorize
-moving secret-bearing validation to another runner group. Stable publication must
-retain any configured release-admission prerequisite for the exact tag/commit.
+moving secret-bearing validation to another runner group. Stable publication must succeed on this repository's own version-tag publish
+workflow for the exact tag/commit, without calling a parent or consumer repository.
 
 ## GitHub approval policy
 

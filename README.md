@@ -280,19 +280,18 @@ behavior or a full plane deployment. `integration/test_metrics_deployment.py`
 reads a Spanopticon deployment checkout from `SPANOPTICON_CHECKOUT` and is
 outside the package suite.
 
-Release channels and version tags are described in
-[docs/releasing.md](docs/releasing.md). Compatibility rules for the shared
-line are in [docs/release-policy.md](docs/release-policy.md).
+Release channels and version tags are described in [docs/releasing.md](docs/releasing.md).
 
 ## Release and versioning
 
-The distribution version is **0.1.0** (`pyproject.toml`). Development uses the
+The distribution version is declared in `pyproject.toml`. Development uses the
 exact git pins in that file and in `uv.lock`; a previous GitHub release is not
-required to build or test. Pushes to `main` retain the tested wheel and sdist
-and then discards temporary distribution files. Automatic package
-prereleases are not published. A stable package, when used, is an explicit
-`vMAJOR.MINOR.PATCH` tag, checked against an accepted baseline. Details
-are in [docs/releasing.md](docs/releasing.md).
+required to build or test. Pushes to `main` qualify the storage runtime and
+publish `ghcr.io/hyperme-sh/controlplane-core/storage:test` when that revision is
+still current. A `vMAJOR.MINOR.PATCH` git tag triggers
+`.github/workflows/release.yml`, which republishes the qualified image under the
+same version tag on GHCR. Patch tags may follow merges to `main`; minor or channel
+moves need owner approval. Details are in [docs/releasing.md](docs/releasing.md).
 
 ## License
 

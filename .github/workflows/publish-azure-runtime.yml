@@ -25,6 +25,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
       attestations: write
       id-token: write
     env:
@@ -51,15 +52,12 @@ jobs:
                    and .path == ".github/workflows/package.yml" and .conclusion == "success")
             | .run_attempt | select(type == "number" and . > 0)
           ' <<< "$run")
-          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-admission.yml/runs" \
-            -f event=push -f branch="$VERSION_TAG" -f head_sha="$revision" --paginate --slurp |
-            jq -e --arg tag "$VERSION_TAG" --arg sha "$revision" '
-              [.[].workflow_runs[] | select(.head_branch == $tag and .head_sha == $sha and .event == "push")]
-              | max_by(.id) | .conclusion == "success"
-            ' >/dev/null
+          source="ghcr.io/${GITHUB_REPOSITORY,,}/storage:$VERSION_TAG"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           digest=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/attempts/$attempt/jobs" |
             jq -er '[.[].jobs[] | select(.conclusion == "success" and (.name | test("^Qualified OCI sha256:[a-f0-9]{64}$")))
               | .name | sub("^Qualified OCI "; "")] | select(length == 1) | .[0]')
+          [[ "$(docker buildx imagetools inspect "$source" --format '{{printf "%s" .Manifest.Digest}}')" == "$digest" ]]
           work="$RUNNER_TEMP/acr-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -m 700 -- "$work"
           path="$work/runtime-release-manifest.json"

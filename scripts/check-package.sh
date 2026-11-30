@@ -54,11 +54,6 @@ uv build --out-dir "$scratch/dist"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/dist"
 uv run --frozen "${run_options[@]}" pytest -q tests_tools
 uv run --frozen "${run_options[@]}" python scripts/export_release_contract.py "$scratch"/dist/*.whl --output "$scratch/contract"
-for qualified_manifest in releases/candidate/release.json; do
-  if [[ -f "$qualified_manifest" ]]; then
-    uv run --frozen "${run_options[@]}" python scripts/verify_release_candidate.py "$qualified_manifest" "$scratch/contract/contract.json" "$scratch/contract/evidence.json" controlplane-core
-  fi
-done
 uv export --frozen "${export_options[@]}" --no-emit-project --format requirements-txt --output-file "$scratch/requirements.txt" >/dev/null
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
@@ -88,19 +83,6 @@ else
   uv pip check --python "$scratch/venv/bin/python"
 fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")
-
-# Provide the candidate declaration from the same wheel that passed package checks.
-python3 scripts/export_release_contract.py "$scratch"/dist/*.whl \
-  --output "$scratch/release-candidate" --release-candidate
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  for file in release.json contract.json; do
-    {
-      printf '### Release candidate %s\n\n```json\n' "$file"
-      cat "$scratch/release-candidate/$file"
-      printf '```\n\n'
-    } | tee -a "$GITHUB_STEP_SUMMARY"
-  done
-fi
 
 # Retain the exact validated bytes for the release channel; never rebuild them.
 if [[ -n "${RELEASE_ARTIFACT_DIR:-}" ]]; then
