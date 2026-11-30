@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           enable-cache: false
@@ -35,7 +35,11 @@ jobs:
       - name: Qualify locked public dependencies, package forms and Storage skew
         env:
           CORE_BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+          CORE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          if [[ -z "$CORE_BASE_REVISION" ]]; then
+            CORE_BASE_REVISION=$(git rev-parse --verify "refs/remotes/origin/$CORE_DEFAULT_BRANCH^{commit}")
+          fi
           bash scripts/anonymous-command.sh env RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR" CORE_BASE_REVISION="$CORE_BASE_REVISION" bash -e <<'SH'
           bash scripts/check-package.sh --contracts
           .venv/bin/python scripts/check-storage-skew.py --baseline "$CORE_BASE_REVISION"
