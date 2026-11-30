@@ -54,8 +54,8 @@ jobs:
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN")
           attempt=$(jq -er --arg sha "$revision" --arg version "$VERSION_TAG" '
-            select(.head_sha == $sha
-                   and (.head_branch == $version or .event == "workflow_dispatch")
+            select((.head_sha == $sha or .event == "workflow_dispatch")
+                   and (.head_branch == $version or .event == "workflow_dispatch" or .event == "push")
                    and .path == ".github/workflows/publish-storage-version.yml"
                    and .conclusion == "success")
             | .run_attempt | select(type == "number" and . > 0)
@@ -67,7 +67,6 @@ jobs:
               | .name | sub("^Qualified OCI "; "")] | select(length == 1) | .[0]')
           [[ "$(docker buildx imagetools inspect "$source" --format '{{printf "%s" .Manifest.Digest}}')" == "$digest" ]]
           work="$RUNNER_TEMP/acr-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -m 700 -- "$work"
           path="$work/runtime-release-manifest.json"
           jq -cn --arg repository "$GITHUB_REPOSITORY" --arg image "ghcr.io/hyperme-sh/controlplane-core/storage" \
             --arg source_sha "$revision" --arg version "$VERSION_TAG" --arg digest "$digest" \
