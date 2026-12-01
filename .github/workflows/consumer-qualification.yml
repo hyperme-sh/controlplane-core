@@ -9,13 +9,13 @@ jobs:
     timeout-minutes: 15
     services:
       azurite:
-        image: mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:dae2a5f96553962901304b94e72ef87e299d0825e4b679673bcc527a25076fe4
+        image: mcr.microsoft.com/azure-storage/azurite:3.35.0
         env:
           AZURITE_ACCOUNTS: s3rchfixture:MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
         ports:
           - 10000/tcp
       postgres:
-        image: postgres:17@sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: package-test-only
         ports:

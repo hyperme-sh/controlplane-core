@@ -15,6 +15,9 @@ cleanup() {
 trap cleanup EXIT
 python3 scripts/prepare-runtime-context.py "$RELEASE_ARTIFACT_DIR" "$scratch/context"
 wheel=$(sha256sum "$scratch"/context/*.whl | cut -d ' ' -f 1)
+base_image=$(awk '$1 == "FROM" { image = $2 } END { print image }' "$scratch/context/Dockerfile")
+docker pull --quiet "$base_image" >/dev/null
+docker image inspect "$base_image" --format '{"diff_ids":{{json .RootFS.Layers}}}' > "$scratch/selected-base.json"
 docker build --build-arg "GIT_SHA=$GITHUB_SHA" --build-arg "WHEEL_SHA256=$wheel" -t "$QUALIFIED_IMAGE_REF" "$scratch/context"
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
 docker save "$image" -o "$scratch/bundle-check.tar"
@@ -23,13 +26,12 @@ test "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:655
 docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I - /usr/share/doc/controlplane-core < scripts/verify_notices.py
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I /opt/storage-schema/migrate.py --help >/dev/null
 docker image inspect "$image" --format '{{json .RootFS.Layers}}' > "$scratch/base-layers.json"
-architecture=$(docker image inspect "$image" --format '{{.Architecture}}')
-python3 - "$scratch/base-layers.json" "$architecture" <<'BASE'
+python3 - "$scratch/base-layers.json" "$scratch/selected-base.json" <<'BASE'
 import json, sys
 sys.path.insert(0, 'scripts')
 from verify_base import verify_layers
-base = json.load(open('licenses/storage-alpine-base.json'))
-verify_layers({'rootfs': {'diff_ids': json.load(open(sys.argv[1]))}}, base['platforms'][sys.argv[2]])
+with open(sys.argv[1]) as image, open(sys.argv[2]) as base:
+    verify_layers({'rootfs': {'diff_ids': json.load(image)}}, json.load(base))
 BASE
 bash scripts/check-library-replacement.sh "$image"
 container=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid --add-host host.docker.internal:host-gateway -e "DATABASE_URL=$STORAGE_TEST_DATABASE_URL" "$image")
