@@ -28,7 +28,7 @@ def test_shared_session_context_resets():
 
 def test_nested_contract_pin_is_standard_metadata():
     dep, = [d for d in requires('controlplane-core') if d.startswith('operator-ban-store ')]
-    assert dep == 'operator-ban-store @ git+https://github.com/hyperme-sh/user-service.git@17b11625766e6ceb2c631f58d02211d776f94bae#subdirectory=core/user-service/contracts'
+    assert dep == 'operator-ban-store @ git+https://github.com/hyperme-sh/user-service.git@v0.1.2#subdirectory=core/user-service/contracts'
 
 
 def test_core_package_has_no_broker_imports_or_dependencies():

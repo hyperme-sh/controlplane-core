@@ -18,7 +18,10 @@ def verify(root):
     declared = {}
     for requirement in project['project']['dependencies']:
         if 'git+' in requirement:
-            match = re.fullmatch(r'(controlplane-[a-z]+|operator-ban-store) @ git\+https://github.com/hyperme-sh/([a-z-]+)\.git@([0-9a-f]{40})(#subdirectory=core/user-service/contracts)?', requirement)
+            match = re.fullmatch(
+                r'(controlplane-[a-z]+|operator-ban-store) @ git\+https://github.com/hyperme-sh/([a-z-]+)\.git@((?:[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+))(#subdirectory=core/user-service/contracts)?',
+                requirement,
+            )
             if not match or match[1] in declared:
                 raise ValueError('Unsupported or duplicate dependency pin')
             expected_repo = 'user-service' if match[1] == 'operator-ban-store' else match[1]
@@ -31,12 +34,16 @@ def verify(root):
     for record in records:
         name = record['distribution']
         revision = record['dependency_revision']
-        if declared[name][0] != revision or record['artifact_revision'] != revision:
+        pin = declared[name][0]
+        if pin != revision:
             raise ValueError('Fixture does not match dependency revision')
+        artifact = record['artifact_revision']
+        if not re.fullmatch(r'[0-9a-f]{40}', artifact):
+            raise ValueError('Fixture artifact revision must be the resolved git commit')
         entries = [p for p in lock['package'] if p['name'] == name]
         _, repository, subdirectory = declared[name]
         query = 'subdirectory=core%2Fuser-service%2Fcontracts&' if subdirectory else ''
-        git = f'https://github.com/hyperme-sh/{repository}.git?{query}rev={revision}#{revision}'
+        git = f'https://github.com/hyperme-sh/{repository}.git?{query}rev={pin}#{artifact}'
         if len(entries) != 1 or entries[0]['version'] != record['version'] or entries[0]['source'] != {'git': git}:
             raise ValueError('Fixture does not match locked dependency')
         filename = record['wheel']

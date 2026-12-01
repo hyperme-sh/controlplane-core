@@ -19,13 +19,7 @@ from api.domain.dtos.storage_settings_dto import StorageSettingsDto
 @pytest.fixture
 def setup(monkeypatch):
     secret = 'unit-storage-admin-' + 'a' * 48
-    original_settings = tokens.settings
-    class Settings:
-        def usable_api_key_exchange_secret(self):
-            return secret
-        def __getattr__(self, key):
-            return getattr(original_settings, key)
-    monkeypatch.setattr(tokens, 'settings', Settings())
+    monkeypatch.setattr(tokens, 'api_key_exchange_secrets', lambda: (secret,))
     tenant, subject = str(uuid4()), str(uuid4())
     now = int(time.time())
     claims = dict(iss=tokens.ISSUER, spanopticon_auth=tokens.SPANOPTICON_AUTH, sub=subject,

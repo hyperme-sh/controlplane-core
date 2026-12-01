@@ -14,7 +14,7 @@ from api.infrastructure.security import api_key_exchange_jwt as exchange
 @pytest.fixture
 def tokens(monkeypatch):
     secret = "unit-only-gateway-secret-" + "a" * 40
-    monkeypatch.setattr(exchange, "settings", SimpleNamespace(usable_api_key_exchange_secret=lambda: secret))
+    monkeypatch.setattr(exchange, "api_key_exchange_secrets", lambda: (secret,))
     tenant = uuid4()
     now = int(time.time())
     claims = {"iss": exchange.ISSUER, "sub": "apikey:" + str(uuid4()), "azp": "controlplane-api-key",
