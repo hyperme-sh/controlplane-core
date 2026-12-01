@@ -1,16 +1,16 @@
 {
+  "schema_version": 1,
+  "line": "0.1",
   "components": {
     "controlplane-core": {
+      "version": "0.1.1",
+      "contract": "contract.json",
+      "contract_sha256": "79d39c4138cf254f188aadb5b86d63fd05754299a6a84c7c6328eec39f625dc8",
       "artifact": {
         "kind": "package",
-        "sha256": "255d48b0b3770688cc2695e095731509c26ad3b4ad5cdf2a16e4c21818e81524",
-        "uri": "urn:sha256:255d48b0b3770688cc2695e095731509c26ad3b4ad5cdf2a16e4c21818e81524"
-      },
-      "contract": "contract.json",
-      "contract_sha256": "1052f2a5d4030a6a5ccb80f7bc33e389c1d29f7d32f32a0ce2fad0bf9d108a73",
-      "version": "0.1.1"
+        "uri": "urn:sha256:7231e06c795b71ec83b5229607c44d4cca46cd98724e6a384b9549b06229e84b",
+        "sha256": "7231e06c795b71ec83b5229607c44d4cca46cd98724e6a384b9549b06229e84b"
+      }
     }
-  },
-  "line": "0.1",
-  "schema_version": 1
+  }
 }

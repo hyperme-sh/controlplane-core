@@ -216,7 +216,7 @@
     "api/streaming/admission.py": "56411fd81aa93786953ef38deed10a0efc0997dc02ea25b590e370c57e3254fc",
     "api/streaming/authority.py": "d9d97e15ab13481c07d423814eba8ee8e08abf68d50802d93279b62a7a68618a",
     "api/streaming/contracts.py": "f4bd0a026e72d8547c545e3811e16258dda01256c6528d17b26d6cea5fc85078",
-    "api/streaming/controller.py": "41fbb6fbf2adec28784f8f7378fd4852eff3be764c903787b5cec74216386872",
+    "api/streaming/controller.py": "13c370de4b687abab192fc7aa9109bd8e19f8120ad006607ebe2a5d1efda6eba",
     "api/streaming/http.py": "f95cf69b78b99696da567c1d911617090c11c8004fe62bd13a08a8d0e49fdd87",
     "api/streaming/mediamtx.py": "ec0a97a1f065f072a9a5173dcf86ac183c615f7ddd2d43a671257068e664417d",
     "api/streaming/native.py": "be87378c107666a5c0e280bae3c12110a033d61113e7505cda732bc29e784864",
