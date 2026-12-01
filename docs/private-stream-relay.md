@@ -111,7 +111,9 @@ overlap after the ordered session/ledger snapshots; their waits do not stack.
 The controller tick stays bounded to 800 ms, and the independent one-second
 watchdog remains unchanged. This does not extend the two-second shutdown bound.
 
-MediaMTX exposes negotiating sessions before callback consumption commits. A
-currently allowed pending reservation may match one unconnected, zero-byte
-negotiation for at most 700 ms. Established or data-carrying untracked sessions,
-unknown paths/actions, denied authority and overdue negotiations stop renewal.
+MediaMTX exposes negotiating sessions before callback consumption commits. The
+controller does not run its own Check on pending reservations; the native
+callback owns the fresh Check and one-time consumption. An unexpired pending
+reservation may match one unconnected, zero-byte negotiation for at most
+`NATIVE_NEGOTIATION_SECONDS` (6.0 s). Established or data-carrying untracked
+sessions, unknown paths or actions, and overdue negotiations stop renewal.
