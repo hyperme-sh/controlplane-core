@@ -3,8 +3,8 @@
     "controlplane-core": {
       "artifact": {
         "kind": "package",
-        "sha256": "ff2be3c0d66019a154c9cdfe542d2566613e366356e659956c384ae349bd8648",
-        "uri": "urn:sha256:ff2be3c0d66019a154c9cdfe542d2566613e366356e659956c384ae349bd8648"
+        "sha256": "ad511377cdb3e17a47f4fc5f22e7b699dedc8c2edda4d6d939809b95f5850391",
+        "uri": "urn:sha256:ad511377cdb3e17a47f4fc5f22e7b699dedc8c2edda4d6d939809b95f5850391"
       },
       "contract": "contract.json",
       "contract_sha256": "79d39c4138cf254f188aadb5b86d63fd05754299a6a84c7c6328eec39f625dc8",

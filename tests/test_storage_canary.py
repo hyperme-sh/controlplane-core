@@ -1,7 +1,6 @@
 """Real record routes/authentication with memory provider and revision doubles."""
 import hashlib
 import time
-from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -33,7 +32,7 @@ def bound(monkeypatch):
     tenant, identity = uuid4(), uuid4()
     now = int(time.time()); run = Run(tenant, identity, now + 120, now)
     secret = 'unit-only-canary-signing-key-' + 'x'*40
-    monkeypatch.setattr(exchange, 'settings', SimpleNamespace(usable_api_key_exchange_secret=lambda:secret))
+    monkeypatch.setattr(exchange, "api_key_exchange_secrets", lambda: (secret,))
     token = jwt.encode({'iss': exchange.ISSUER, 'sub': 'apikey:' + str(uuid4()),
         'azp': 'controlplane-api-key', 'spanopticon_auth': 'api_key', 'iat': now, 'exp': now+120,
         'https://spanopticon.dev/tenant_id': str(tenant),

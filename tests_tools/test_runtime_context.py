@@ -34,7 +34,7 @@ def test_direct_public_source_cannot_enter_runtime_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime.fixtures, "verify", lambda root: [])
     monkeypatch.setattr(runtime.subprocess, "run", lambda *args, **kwargs: None)
     responses = iter([
-        "controlplane-api @ git+https://github.com/hyperme-sh/controlplane-api.git@" + "a" * 40,
+        "controlplane-api @ git+https://github.com/hyperme-sh/controlplane-api.git@v9.9.9",
         "unexpected @ https://example.invalid/source.tar.gz",
     ])
     monkeypatch.setattr(runtime.subprocess, "check_output", lambda *args, **kwargs: next(responses))
