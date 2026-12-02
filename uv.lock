@@ -2544,7 +2544,7 @@ wheels = [
 [[package]]
 name = "operator-ban-store"
 version = "0.1.2"
-source = { git = "https://github.com/hyperme-sh/user-service.git?subdirectory=core%2Fuser-service%2Fcontracts&rev=v0.1.2#668bfd051d602c2cfeb7b4c294749b555575f990" }
+source = { git = "https://github.com/hyperme-sh/user-service.git?subdirectory=core%2Fuser-service%2Fcontracts&rev=v0.1.2#1df5b174befc501fd09b671f8e077b8793d661d7" }
 dependencies = [
     { name = "sqlalchemy" },
 ]

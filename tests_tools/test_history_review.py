@@ -9,6 +9,8 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
+import verify_history_review
+
 spec = importlib.util.spec_from_file_location('history_review', SCRIPTS / 'review_history.py')
 history = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(history)
@@ -42,3 +44,15 @@ def test_shallow_history_is_refused(monkeypatch, tmp_path):
     monkeypatch.setattr(history, 'git', lambda *args: b'true\n')
     with pytest.raises(ValueError, match='non-shallow'):
         history.review(tmp_path, tmp_path / 'scan')
+
+
+def test_new_historical_coordinate_refuses():
+    with pytest.raises(ValueError,match='inventory'):
+        verify_history_review.verify({'history_findings':[{'object':'a','path':'b'}]},{'publication_cleared':False,'findings':[]})
+
+
+def test_changed_historical_bytes_refuse(monkeypatch):
+    r={'object':'a','path':'b','blob_sha256':'0'*64,'content_sha256':'0'*64,'classification':'legacy-provider-settings'}
+    monkeypatch.setattr(verify_history_review.subprocess,'check_output',lambda *a:b'changed')
+    with pytest.raises(ValueError,match='blob'):
+        verify_history_review.verify({'history_findings':[r]},{'publication_cleared':False,'findings':[r]})

@@ -697,8 +697,8 @@ that moving channel. Image revisions and hashes identify the checked bytes and
 are not deployment pins. Only a current-main push advances the channel.
 
 This credential cleanup does not establish full publication clearance. Owner and
-third-party notice preservation, historical-content review, every-layer secret
-scanning and applicable corresponding-source work remain follow-ups under
+third-party notice preservation, retained source-content review and applicable
+corresponding-source work remain follow-ups under
 [FyberLabs/infra#993](https://github.com/FyberLabs/infra/issues/993). No repository
 visibility, registry access or historical refs change. Integration/e2e remains
 in scheduled nightly CI.
@@ -748,6 +748,9 @@ result must equal the signed manifest's `digest` for the promoted version.
 Deploy and pull using the selected tag.
 
 ## Container image selection
+
+CI reviews reachable Git source history. The standalone workflow that scanned
+retained GHCR images on pull requests and main pushes has been retired.
 
 Container builds and CI select images by version or channel tag. CI checks
 Dockerfiles, Compose files, and workflow image declarations for digest selectors.
