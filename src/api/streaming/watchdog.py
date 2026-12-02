@@ -1,10 +1,12 @@
 """Independent fail-stop guard around its own media child, not an arbitrary PID."""
 import ctypes
 import os
+from pathlib import Path
 import select
 import signal
 import struct
 import subprocess
+import sys
 import time
 WATCHDOG_SECONDS = 1.0  # Standalone guard must not import the application package.
 
@@ -57,8 +59,18 @@ def heartbeat(fd):
     if os.write(fd, data) != len(data): raise RuntimeError('Watchdog pipe unavailable')
 
 
-if __name__ == '__main__':
-    import sys
-    if len(sys.argv)!=3 or not sys.argv[1].isdigit():
+def main(args: list[str]) -> int:
+    if len(args) != 2 or not args[0].isascii() or not args[0].isdecimal():
         raise SystemExit('Private watchdog arguments required')
-    raise SystemExit(supervise(['/usr/local/bin/mediamtx',sys.argv[2]],int(sys.argv[1])))
+    config = Path(args[1])
+    try:
+        valid_config = config.is_absolute() and config.resolve(strict=True) == config and config.is_file()
+    except OSError:
+        valid_config = False
+    if not valid_config:
+        raise SystemExit('Existing absolute media configuration required')
+    return supervise(['/usr/local/bin/mediamtx', str(config)], int(args[0]))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))
