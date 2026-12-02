@@ -86,9 +86,9 @@
       "distribution": "operator-ban-store",
       "version": "0.1.2",
       "dependency_revision": "v0.1.2",
-      "artifact_revision": "668bfd051d602c2cfeb7b4c294749b555575f990",
+      "artifact_revision": "1df5b174befc501fd09b671f8e077b8793d661d7",
       "wheel": "operator_ban_store-0.1.2-py3-none-any.whl",
-      "sha256": "8b4877e70006dc645d4c57a9a4a8c2b2f5f7680183436d1adf5965d29ddfce2c",
+      "sha256": "a34224b5ea31fb50c3fce8445ce0e2e11d9b34d9d9ff1255e0c681b127093fa3",
       "source_url": "https://github.com/hyperme-sh/user-service/tree/v0.1.2/core/user-service/contracts",
       "delivery": "local_build_from_version_tag",
       "qualification": "Version-tagged development fixture; no publication claimed"
