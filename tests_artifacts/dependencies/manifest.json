@@ -4,20 +4,20 @@
     {
       "declared_git_requirements": [
         "controlplane-events @ git+https://github.com/hyperme-sh/controlplane-events.git@v0.1.2",
-        "controlplane-identity @ git+https://github.com/hyperme-sh/controlplane-identity.git@v0.15.0"
+        "controlplane-identity @ git+https://github.com/hyperme-sh/controlplane-identity.git@v0.16.0"
       ],
       "distribution": "controlplane-api",
-      "version": "0.23.0",
-      "dependency_revision": "v0.23.0",
-      "artifact_revision": "ae7cfb76416dafb36106b8191f2d44386fff868e",
-      "wheel": "controlplane_api-0.23.0-py3-none-any.whl",
-      "sha256": "4cbb11f115a2ec6a498d583471c08f23ad11e3c59c1fced37449ad4986a2c643",
-      "source_url": "https://github.com/hyperme-sh/controlplane-api/tree/v0.23.0",
+      "version": "0.23.1",
+      "dependency_revision": "v0.23.1",
+      "artifact_revision": "27e76175b9986c32b7da6c4e872c78521562702f",
+      "wheel": "controlplane_api-0.23.1-py3-none-any.whl",
+      "sha256": "d2551bc015aea2e42f861b8a617a4ac4da2ec8dbdaca756968ee391e179c078c",
+      "source_url": "https://github.com/hyperme-sh/controlplane-api/tree/v0.23.1",
       "build_command": "uv build --wheel --no-sources <exact clean pinned git archive>",
       "delivery": "local_build_from_exact_clean_git_revision",
       "qualification": "Exact-source development fixture; no publication claimed",
-      "source_archive_sha256": "09004c8c4ef19da619ecbc9b49517ceda5733d8d7abd499b1591dc1f1dda9770",
-      "source_tree": "c92aafba1d3115f1c960cb4b4a31afb8fef5cff9"
+      "source_archive_sha256": "d9829947da4ef645356eb41598bf9a0bbecc03f72031e6c2d963bddfcb27e1f1",
+      "source_tree": "5094f963f09e4f63873c19f00c7d64d8e5428809"
     },
     {
       "declared_git_requirements": [
@@ -39,17 +39,17 @@
     {
       "declared_git_requirements": [],
       "distribution": "controlplane-identity",
-      "version": "0.15.0",
-      "dependency_revision": "v0.15.0",
-      "artifact_revision": "0f6b629202a7d44947276aa12560ff0be354f813",
-      "wheel": "controlplane_identity-0.15.0-py3-none-any.whl",
-      "sha256": "b6b9995718ee950111ccce34ce3714eca8e3f6e7b933822475656606c66055ab",
-      "source_url": "https://github.com/hyperme-sh/controlplane-identity/tree/v0.15.0",
+      "version": "0.16.0",
+      "dependency_revision": "v0.16.0",
+      "artifact_revision": "08a5eecc418499ae57e0f5a5fe1d830b4103aa7b",
+      "wheel": "controlplane_identity-0.16.0-py3-none-any.whl",
+      "sha256": "09434af623ff0aeab14d975ef8cfbd4a75a78d8a77ccf78abf96c9de4ba3e1db",
+      "source_url": "https://github.com/hyperme-sh/controlplane-identity/tree/v0.16.0",
       "build_command": "uv build --wheel --no-sources <exact clean pinned git archive>",
       "delivery": "local_build_from_exact_clean_git_revision",
       "qualification": "Exact-source development fixture; no publication claimed",
-      "source_archive_sha256": "338b0a97d6d5aac8cdda05d291f0a8e203ceb04b02750f30979a1b5fe6774460",
-      "source_tree": "a806a5a575c880eee57a10cfd7ce1c40b4092c75"
+      "source_archive_sha256": "7eb458a03a69cda8335f9c00f3bf058b2df6b7d7a6158c9a390ba32adc103ffb",
+      "source_tree": "17d6494b65992cde1cb81a783c4cff0a9be1e227"
     },
     {
       "declared_git_requirements": [],
@@ -95,4 +95,3 @@
     }
   ]
 }
-

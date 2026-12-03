@@ -1,6 +1,6 @@
 # controlplane-core
 
-`controlplane-core` 0.1.0 is the shared Python library behind the Spanopticon
+`controlplane-core` 0.1.3 is the shared Python library behind the Spanopticon
 control-plane HTTP application. Its import name is `api`. It assembles the
 FastAPI process (tenants, accounts, billing, operator console, and domain
 events) and keeps the historical `api.*` modules pointed at the current
@@ -28,8 +28,8 @@ pattern covers identity and tenancy:
 
 | Legacy import | Implementation |
 | --- | --- |
-| `api.core.config`, logging, exceptions, health, version, metrics, permissions | `controlplane-api` 0.23.0 |
-| `api.infrastructure.security.keycloak_jwt`, tenant-session JWT, API-key exchange JWT, internal tokens, portal controls | `controlplane-identity` 0.15.0 |
+| `api.core.config`, logging, exceptions, health, version, metrics, permissions | `controlplane-api` 0.23.1 |
+| `api.infrastructure.security.keycloak_jwt`, tenant-session JWT, API-key exchange JWT, internal tokens, portal controls | `controlplane-identity` 0.16.0 |
 | `api.infrastructure.persistence.db_session`, tenant GUC, tenant membership | `controlplane-tenancy` 0.14.0 |
 
 Code that still lives in this repository is the application around those
