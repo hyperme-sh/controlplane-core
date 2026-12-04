@@ -71,10 +71,14 @@ libraries:
   remain separate. See [the traced boundary](docs/tenant-event-boundary.md).
 - Schema migrations stay in
   [controlplane-db](https://github.com/hyperme-sh/controlplane-db) 0.1.0.
-  The operator ban contract is
-  `operator-ban-store` 0.1.0 from
-  [user-service](https://github.com/hyperme-sh/user-service)
-  (`core/user-service/contracts`).
+  The synchronous operator ban check asks the User owner for the current
+  tenant-scoped decision via `POST /api/v1/internal/host-authority` with
+  operation `bans`, supported by User v0.1.2. Configure
+  `HOST_IDENTITY_OWNER_URL` with the trusted User origin and
+  `HOST_IDENTITY_OWNER_TOKEN_FILE` with the existing host-authority credential.
+  Each request sends one user, group, or device UUID and checks the returned
+  tenant and request ID. The door denies access when the authority is
+  unconfigured, unavailable, or returns an invalid decision.
 - When [controlplane-edge](https://github.com/hyperme-sh/controlplane-edge) is
   installed in the same environment, startup also runs its gRPC server and
   registers gateway middleware, aggregated OpenAPI, and GraphQL.

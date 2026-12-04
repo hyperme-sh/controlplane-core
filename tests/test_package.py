@@ -7,10 +7,8 @@ import pytest
 
 
 def test_service_implementations_are_not_dependencies():
-    for name in ('user_service', 'auth_service', 'hypermesh_service', 'aiuditor_service'):
+    for name in ('user_service', 'auth_service', 'operator_ban_store', 'hypermesh_service', 'aiuditor_service'):
         assert importlib.util.find_spec(name) is None
-    import operator_ban_store
-    assert callable(operator_ban_store.subject_banned_sync)
 
 
 def test_shared_session_context_resets():
@@ -24,11 +22,6 @@ def test_shared_session_context_resets():
         old.reset_db_session(token)
     with pytest.raises(RuntimeError):
         owner.get_db_session()
-
-
-def test_nested_contract_pin_is_standard_metadata():
-    dep, = [d for d in requires('controlplane-core') if d.startswith('operator-ban-store ')]
-    assert dep == 'operator-ban-store @ git+https://github.com/hyperme-sh/user-service.git@v0.1.2#subdirectory=core/user-service/contracts'
 
 
 def test_core_package_has_no_broker_imports_or_dependencies():

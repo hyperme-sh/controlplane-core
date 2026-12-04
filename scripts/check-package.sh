@@ -24,8 +24,6 @@ case "$option" in
     export_options+=(--no-emit-package controlplane-db)
     sync_options+=(--no-install-package controlplane-events)
     export_options+=(--no-emit-package controlplane-events)
-    sync_options+=(--no-install-package operator-ban-store)
-    export_options+=(--no-emit-package operator-ban-store)
     ;;
   --contracts) contract_only=1 ;;
   *) echo 'Usage: bash scripts/check-package.sh [--fixtures] [--contracts]' >&2; exit 2 ;;
@@ -64,7 +62,7 @@ uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
 if (( ${#fixture_wheels[@]} )); then
   uv pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
 else
-uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events operator-ban-store
+uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events
 uv pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" "$scratch"/dist/*.whl
 fi
 cp -R tests "$scratch/"

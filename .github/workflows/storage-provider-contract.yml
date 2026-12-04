@@ -38,7 +38,7 @@ jobs:
           uv sync --frozen --python 3.13 \
             --no-install-package controlplane-api --no-install-package controlplane-tenancy \
             --no-install-package controlplane-identity --no-install-package controlplane-db \
-            --no-install-package controlplane-events --no-install-package operator-ban-store
+            --no-install-package controlplane-events
           uv pip install --python .venv/bin/python --no-deps --reinstall "${fixture_wheels[@]}"
       - name: Check restricted tenant configuration against disposable PostgreSQL
         env:

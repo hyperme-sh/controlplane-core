@@ -1,76 +1,81 @@
-"""Door checks for active operator bans.
-
-Same-process callers see the in-memory book. Other processes read Postgres
-when DATABASE_URL is a real server. A dummy test URL does not open a connection.
-"""
+"""Door checks for active operator bans."""
 
 from __future__ import annotations
 
+import os
+import re
 import uuid
+from pathlib import Path
+from typing import Literal
 
-from api.domain.operator.bans import ban_book
-from operator_ban_store import subject_banned_sync
+import httpx
+from pydantic import AwareDatetime, BaseModel, StrictBool, StrictInt
 
-_engine = None
+from api.domain.operator.bans import SUBJECT_KINDS, ban_book
 
 
-def _database_url() -> str:
+class _BanDecision(BaseModel):
+    version: StrictInt
+    request_id: uuid.UUID
+    tenant_id: uuid.UUID
+    operation: Literal["bans"]
+    observed_at: AwareDatetime
+    banned: StrictBool
+
+
+def _owner_banned(tenant_id: uuid.UUID, subject_kind: str, subject_id: uuid.UUID) -> bool:
     try:
-        from controlplane_api.config import settings
+        origin = httpx.URL(os.environ.get("HOST_IDENTITY_OWNER_URL", "").strip())
+        token_file = os.environ.get("HOST_IDENTITY_OWNER_TOKEN_FILE")
+        if (
+            origin.scheme not in {"http", "https"}
+            or not origin.host
+            or origin.userinfo
+            or origin.path != "/"
+            or origin.query
+            or origin.fragment
+            or not token_file
+        ):
+            return True
+        token = Path(token_file).read_text(encoding="utf-8").strip()
+        if not re.fullmatch("[a-f0-9]{64}", token):
+            return True
 
-        return str(settings.database_url or "")
-    except Exception:
-        return ""
-
-
-def _sql_usable(url: str) -> bool:
-    if not url or "localhost:1" in url or url.startswith("sqlite"):
-        return False
-    return True
-
-
-def _sync_database_url(url: str) -> str:
-    """Open the ban door with psycopg, not SQLAlchemy's default psycopg2.
-
-    The VM ``DATABASE_URL`` is a bare ``postgresql://`` URL. The async engine
-    rewrites that to ``+asyncpg`` before it connects. This door builds its own
-    sync engine. Replacing only ``+asyncpg`` leaves the bare URL alone, and
-    ``create_engine`` then imports ``psycopg2``, which this image does not
-    install. Lease create catches that as ``ModuleNotFoundError``.
-    """
-
-    if url.startswith("postgresql+psycopg://"):
-        return url
-    if "+asyncpg" in url:
-        return url.replace("+asyncpg", "+psycopg", 1)
-    if url.startswith("postgresql+psycopg2://"):
-        return "postgresql+psycopg://" + url.removeprefix("postgresql+psycopg2://")
-    if url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url.removeprefix("postgresql://")
-    if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url.removeprefix("postgres://")
-    return url
-
-
-def _sql_banned(tenant_id: uuid.UUID, subject_kind: str, subject_id: uuid.UUID) -> bool:
-    url = _database_url()
-    if not _sql_usable(url):
-        return False
-    global _engine
-    from sqlalchemy import create_engine, text
-
-    if _engine is None:
-        _engine = create_engine(_sync_database_url(url), pool_pre_ping=True)
-    try:
-        with _engine.connect() as conn:
-            conn.execute(
-                text("SELECT set_config('app.current_tenant_id', :tid, true)"),
-                {"tid": str(tenant_id)},
-            )
-            return subject_banned_sync(conn, tenant_id, subject_kind, subject_id)
-    except Exception:
-        # A ban the door cannot read is not a ban. Fail closed.
+        request_id = uuid.uuid4()
+        tenant = str(tenant_id)
+        with httpx.Client(timeout=8, follow_redirects=False, trust_env=False) as client:
+            with client.stream(
+                "POST",
+                origin.copy_with(path="/api/v1/internal/host-authority"),
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Tenant-ID": tenant,
+                    "Accept-Encoding": "identity",
+                },
+                json={
+                    "version": 1,
+                    "request_id": str(request_id),
+                    "tenant_id": tenant,
+                    "operation": "bans",
+                    f"{subject_kind}s": [str(subject_id)],
+                },
+            ) as response:
+                cache_control = response.headers.get("Cache-Control", "").lower().split(",")
+                if response.status_code != 200 or "no-store" not in {value.strip() for value in cache_control}:
+                    return True
+                body = bytearray()
+                for chunk in response.iter_raw(chunk_size=4096):
+                    body.extend(chunk)
+                    if len(body) > 4096:
+                        return True
+        decision = _BanDecision.model_validate_json(body)
+    except (OSError, ValueError, httpx.HTTPError, httpx.InvalidURL):
+        # Unavailable authority cannot clear a ban.
         return True
+
+    if decision.version != 1 or decision.request_id != request_id or decision.tenant_id != tenant_id:
+        return True
+    return decision.banned
 
 
 def subject_banned(
@@ -78,6 +83,8 @@ def subject_banned(
     subject_kind: str,
     subject_id: uuid.UUID,
 ) -> bool:
+    if subject_kind not in SUBJECT_KINDS:
+        return True
     if ban_book().active_row(tenant_id, subject_kind, subject_id) is not None:
         return True
-    return _sql_banned(tenant_id, subject_kind, subject_id)
+    return _owner_banned(tenant_id, subject_kind, subject_id)
