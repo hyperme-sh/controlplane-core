@@ -58,17 +58,12 @@ def test_invalid_manifest_fails(root, change):
         module.verify(root)
 
 
-@pytest.mark.parametrize('change', ['owner', 'subdirectory', 'locked-subdirectory'])
-def test_nested_owner_contract_location_is_exact(root, change):
-    name = 'uv.lock' if change == 'locked-subdirectory' else 'pyproject.toml'
-    path = root/name
-    before, after = {
-        'owner': ('github.com/hyperme-sh/user-service.git', 'github.com/hyperme-sh/controlplane-api.git'),
-        'subdirectory': ('#subdirectory=core/user-service/contracts', '#subdirectory=core/user-service'),
-        'locked-subdirectory': ('subdirectory=core%2Fuser-service%2Fcontracts', 'subdirectory=core%2Fuser-service'),
-    }[change]
-    original = path.read_text()
-    assert before in original
-    path.write_text(original.replace(before, after))
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize('value', ['controlplane-db.git@v0.23.1', 'controlplane-api.git@v0.23.1#subdirectory=contracts'])
+def test_owner_pin_must_point_to_its_repository_root(root, value):
+    project = root/'pyproject.toml'
+    pin = 'controlplane-api.git@v0.23.1'
+    original = project.read_text()
+    assert pin in original
+    project.write_text(original.replace(pin, value))
+    with pytest.raises(ValueError, match='dependency'):
         module.verify(root)
