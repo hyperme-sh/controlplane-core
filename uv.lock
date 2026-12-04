@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -718,7 +718,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "azure-identity", specifier = ">=1.25.0" },
-    { name = "azure-storage-blob", extras = ["aio"], specifier = ">=12.26.0" },
+    { name = "azure-storage-blob", extras = ["aio"], specifier = ">=12.31.1" },
     { name = "boto3", specifier = ">=1.40.32" },
     { name = "colorlog", specifier = ">=6.9.0" },
     { name = "controlplane-api", git = "https://github.com/hyperme-sh/controlplane-api.git?rev=v0.23.1" },
