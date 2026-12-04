@@ -7,7 +7,8 @@ container=
 cleanup() { if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi; rm -rf -- "$scratch"; }
 trap cleanup EXIT
 container=$(docker create "$image")
-site=/opt/storage/lib/python3.13/site-packages
+site=$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --entrypoint /opt/storage/bin/python "$image" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
 mounts=()
 for package in certifi jwcrypto psycopg orjson psycopg_binary psycopg_binary.libs; do
   docker cp "$container:$site/$package" "$scratch/$package"
