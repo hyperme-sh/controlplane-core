@@ -80,18 +80,6 @@
       "qualification": "Exact-source development fixture; no publication claimed",
       "source_archive_sha256": "90f202379bb3f747de2478f84cf93eef7b2ee8e4e05886626484219c7f70ef3b",
       "source_tree": "7b7a5eafa94781b1746edaf45195b94a45a4685e"
-    },
-    {
-      "declared_git_requirements": [],
-      "distribution": "operator-ban-store",
-      "version": "0.1.2",
-      "dependency_revision": "v0.1.2",
-      "artifact_revision": "1df5b174befc501fd09b671f8e077b8793d661d7",
-      "wheel": "operator_ban_store-0.1.2-py3-none-any.whl",
-      "sha256": "a34224b5ea31fb50c3fce8445ce0e2e11d9b34d9d9ff1255e0c681b127093fa3",
-      "source_url": "https://github.com/hyperme-sh/user-service/tree/v0.1.2/core/user-service/contracts",
-      "delivery": "local_build_from_version_tag",
-      "qualification": "Version-tagged development fixture; no publication claimed"
     }
   ]
 }
