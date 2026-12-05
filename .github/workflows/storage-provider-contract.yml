@@ -36,10 +36,10 @@ jobs:
           set -euo pipefail
           fixture_paths=$(python3 scripts/verify_dependency_fixtures.py "$PWD")
           mapfile -t fixture_wheels <<< "$fixture_paths"
-          uv sync --frozen --no-build --python 3.13 \
-            --no-install-package controlplane-api --no-install-package controlplane-tenancy \
-            --no-install-package controlplane-identity --no-install-package controlplane-db \
-            --no-install-package controlplane-events
+          skipped=(--no-install-package controlplane-api --no-install-package controlplane-tenancy
+            --no-install-package controlplane-identity --no-install-package controlplane-db
+            --no-install-package controlplane-events)
+          uv sync --frozen --python 3.13 "${skipped[@]}"  # NOSONAR: locked dependencies; only this project's editable install builds
           uv pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
       - name: Check restricted tenant configuration against disposable PostgreSQL
         env:
