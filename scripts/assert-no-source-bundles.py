@@ -4,7 +4,7 @@ from pathlib import PurePosixPath
 import sys
 import tarfile
 
-with tarfile.open(sys.argv[1]) as image:
+with tarfile.open(sys.argv[1]) as image:  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     manifests = json.load(image.extractfile('manifest.json'))
     if len(manifests) != 1:
         raise ValueError('Expected one qualified image')

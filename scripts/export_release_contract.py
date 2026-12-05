@@ -11,7 +11,7 @@ import zipfile
 
 
 def snapshot(wheel):
-    raw = Path(wheel).read_bytes()
+    raw = Path(wheel).read_bytes()  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)) or any('..' in PurePosixPath(n).parts or n.startswith('/') for n in names):

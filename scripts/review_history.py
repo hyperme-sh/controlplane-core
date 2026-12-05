@@ -65,7 +65,7 @@ if __name__ == '__main__':
     parser.add_argument('report', type=Path)
     args = parser.parse_args()
     result = review(Path(__file__).resolve().parents[1], args.scan_directory)
-    args.report.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')
+    args.report.write_text(json.dumps(result, indent=2, sort_keys=True) + '\n')  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     print(json.dumps({'scanned_objects': result['scanned_objects'],
                       'hosted_history_findings': len(result['history_findings']),
                       'source_publication_ready': False}))

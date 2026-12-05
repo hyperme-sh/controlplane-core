@@ -34,4 +34,4 @@ def verify(report, reviewed):
     return {'reviewed_coordinates': len(known), 'publication_cleared': False}
 
 if __name__ == '__main__':
-    print(json.dumps(verify(json.loads(Path(sys.argv[1]).read_text()), json.loads(Path(sys.argv[2]).read_text()))))
+    print(json.dumps(verify(json.loads(Path(sys.argv[1]).read_text()), json.loads(Path(sys.argv[2]).read_text()))))  # NOSONAR: operator/CI tooling; paths are the caller's own arguments

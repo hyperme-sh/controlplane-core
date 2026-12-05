@@ -13,8 +13,8 @@ def verify(root):
     root = Path(root)
     directory = root / 'tests_artifacts/dependencies'
     records = json.loads((directory / 'manifest.json').read_text())['dependencies']
-    project = tomllib.loads((root / 'pyproject.toml').read_text())
-    lock = tomllib.loads((root / 'uv.lock').read_text())
+    project = tomllib.loads((root / 'pyproject.toml').read_text())  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
+    lock = tomllib.loads((root / 'uv.lock').read_text())  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     declared = {}
     for requirement in project['project']['dependencies']:
         if 'git+' in requirement:

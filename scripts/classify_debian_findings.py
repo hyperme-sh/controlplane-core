@@ -11,7 +11,7 @@ def classify(findings, layers, manifest, baseline):
     unexpected = []
     for finding in findings:
         filename, separator, member = finding['File'].partition('!')
-        path = Path(filename).resolve()
+        path = Path(filename).resolve()  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
         try:
             rel = path.relative_to(layers.resolve())
         except ValueError:
@@ -35,7 +35,7 @@ def classify(findings, layers, manifest, baseline):
 if __name__ == '__main__':
     import json
     import sys
-    findings = json.loads(Path(sys.argv[1]).read_text())
+    findings = json.loads(Path(sys.argv[1]).read_text())  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     manifest = json.loads(Path('licenses/debian-sources.json').read_text())
     baseline = json.loads(Path('.github/workflows/debian-source-scan-baseline.json').read_text())
     accepted, unexpected = classify(findings, Path(sys.argv[2]), manifest, baseline)
