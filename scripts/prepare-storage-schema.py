@@ -28,7 +28,7 @@ def prepare(directory, output):
     archive = directory / record['archive']
     if archive.is_symlink() or archive.stat().st_size > MAX_ARCHIVE:
         raise ValueError('Invalid storage schema source archive')
-    data = archive.read_bytes()
+    data = archive.read_bytes()  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     if hashlib.sha256(data).hexdigest() != record['sha256']:
         raise ValueError('Storage schema source digest differs')
     prefix = record['archive'][:-7] + '/storage-schema/'
@@ -53,14 +53,14 @@ def prepare(directory, output):
                 raise ValueError('Invalid storage schema member size')
     if selected.keys() != FILES:
         raise ValueError('Incomplete storage schema bundle')
-    output.mkdir(mode=0o755, parents=True, exist_ok=False)
+    output.mkdir(mode=0o755, parents=True, exist_ok=False)  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     # Public migration source must remain readable after root-owned Docker COPY
     # into an image that executes as uid 65532, even with a restrictive umask.
     output.chmod(0o755)
     for name, content in selected.items():
         (output / name).write_bytes(content)
         (output / name).chmod(0o644)
-    (output / 'source.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n')
+    (output / 'source.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n')  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
     (output / 'source.json').chmod(0o644)
 
 

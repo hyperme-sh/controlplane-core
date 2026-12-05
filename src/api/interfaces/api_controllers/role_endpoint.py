@@ -85,7 +85,7 @@ async def delete_role(
     users_role = await user_service.total_count(params={"role_id": role_id})
     logger.debug(f"Number of users with role {role_id}: {users_role}")
     if users_role > 0:
-        logger.warning(f"Cannot delete role {role_id} as it is assigned to users.")
+        logger.warning("Cannot delete a role that is assigned to users.")
         raise InvalidOperationException(f"Cannot delete role {role_id} as it is assigned to users.")
     
     await service.delete_role(role_id)

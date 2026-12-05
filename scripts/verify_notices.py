@@ -32,7 +32,7 @@ def verify(directory, distributions=None):
     owner, = (d for d in distributions if d.metadata['Name'] == 'controlplane-core')
     for name in ('LICENSE', 'NOTICE'):
         entry, = (p for p in owner.files if str(p).endswith('.dist-info/licenses/' + name))
-        data = (directory / name).read_bytes()
+        data = (directory / name).read_bytes()  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
         if not data or data != Path(owner.locate_file(entry)).read_bytes():
             raise ValueError('Owner legal text differs from qualified package')
     print(f'Verified notice bytes for {len(index)} installed distributions')

@@ -8,7 +8,7 @@ COPY requirements.txt ./
 RUN uv venv /opt/storage && uv pip sync --python /opt/storage/bin/python --require-hashes requirements.txt
 COPY private/ ./private/
 COPY *.whl ./
-RUN uv pip install --python /opt/storage/bin/python --no-deps private/*.whl ./*.whl && uv pip check --python /opt/storage/bin/python
+RUN uv pip install --python /opt/storage/bin/python --no-deps --no-build private/*.whl ./*.whl && uv pip check --python /opt/storage/bin/python
 COPY LICENSE NOTICE /build/legal/
 COPY prepare_notices.py verify_notices.py /build/
 COPY notice-supplements/ /build/notice-supplements/

@@ -33,7 +33,7 @@ if (( ${#fixture_wheels[@]} == 0 )); then uv lock --check; fi
 sync_environment() {
   uv sync --frozen --python 3.13 "${sync_options[@]}"
   if (( ${#fixture_wheels[@]} )); then
-    uv pip install --python .venv/bin/python --no-deps --reinstall "${fixture_wheels[@]}"
+    uv pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
   fi
 }
 pytest_options=()

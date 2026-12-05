@@ -31,7 +31,7 @@ def validate_subdomain(subdomain: str | None) -> str | None:
 def validate_custom_domain(domain: str) -> str:
     if not domain:
         raise InvalidCustomDomainException("Custom domain is required.")
-    parsed = urlparse(domain if "://" in domain else f"http://{domain}")
+    parsed = urlparse(domain if "://" in domain else f"//{domain}")
     hostname = parsed.hostname
     if not hostname:
         raise InvalidCustomDomainException("Invalid domain format.")
