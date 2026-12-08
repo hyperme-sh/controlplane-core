@@ -1,6 +1,6 @@
 # controlplane-core
 
-`controlplane-core` 0.1.4 is the shared Python library behind the Spanopticon
+`controlplane-core` 0.1.5 is the shared Python library behind the Spanopticon
 control-plane HTTP application. Its import name is `api`. It assembles the
 FastAPI process (tenants, accounts, billing, operator console, and domain
 events) and keeps the historical `api.*` modules pointed at the current
