@@ -35,7 +35,7 @@ class PostgresMediaObjects:
         self.refs=sql.Identifier(store.schema,'storage_media_refs')
 
     async def _object(self,cursor,object,owner=None):
-        if type(object) is not str or len(object)>233:
+        if type(object) is not str or not re.fullmatch(r'media_p_[0-9a-f]{192}_[0-9a-f]{32}',object):
             raise ObjectInputError('Invalid media object')
         await cursor.execute(sql.SQL('SELECT * FROM {} WHERE tenant_id=%s AND object_id=%s FOR UPDATE').format(self.store._table()),(self.store.tenant,object))
         row=await cursor.fetchone()
