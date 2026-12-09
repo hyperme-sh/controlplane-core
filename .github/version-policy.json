@@ -27,7 +27,7 @@
     "acl-service": "0.1.0",
     "verification-service": "0.1.0",
     "controlplane-edge": "0.2.0",
-    "controlplane-db": "0.1.0",
+    "controlplane-db": "0.1.1",
     "controlplane-portal": "0.1.0",
     "auth-service": "0.2.0",
     "hypermesh-vscode": "0.1.0",
