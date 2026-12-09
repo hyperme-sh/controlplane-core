@@ -5,7 +5,6 @@ from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 import hashlib
 import re
-from anyio import CancelScope, SpooledTemporaryFile
 from typing import AsyncIterator, BinaryIO, Protocol
 from uuid import UUID
 
@@ -67,6 +66,9 @@ def byte_range(value: str | None, size: int) -> tuple[int, int]:
 
 @asynccontextmanager
 async def ciphertext_spool():
+    # The offline record codec imports this module without the HTTP runtime.
+    from anyio import CancelScope, SpooledTemporaryFile
+
     spool = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
     try:
         yield spool

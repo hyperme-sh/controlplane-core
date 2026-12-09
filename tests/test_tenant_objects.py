@@ -242,14 +242,13 @@ async def test_upload_deadline_cancels_provider_before_closing_spool(monkeypatch
     import httpx
     import api.infrastructure.externals.tenant_object_s3 as adapter
     from api.interfaces.api_controllers import tenant_objects_endpoint as endpoint
-    from api.domain import tenant_objects as domain
     from anyio import SpooledTemporaryFile
     spools = []
     def spool(**kwargs):
         value = SpooledTemporaryFile(**kwargs)
         spools.append(value)
         return value
-    monkeypatch.setattr(domain, "SpooledTemporaryFile", spool)
+    monkeypatch.setattr(anyio, "SpooledTemporaryFile", spool)
     exited = False
     async def slow(request):
         nonlocal exited
