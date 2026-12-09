@@ -7,6 +7,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import tomllib
 
 
 FILES = frozenset({'001_storage.sql', 'migrate.py', 'README.md', '002_media_objects.sql', 'media_migrate.py', 'MEDIA.md', '003_media_locations.sql', 'media_location_migrate.py', '004_group_objects.sql', 'group_migrate.py', 'GROUPS.md', '005_group_locations.sql', 'group_location_migrate.py', '006_stream_sessions.sql', 'stream_migrate.py', 'STREAMING.md'})
@@ -36,13 +37,29 @@ def tagged_archive(tag, directory):
     return commit, archive.read_bytes()
 
 
+def db_dependency(project):
+    requirements = tomllib.loads((project / 'pyproject.toml').read_text())['project']['dependencies']
+    prefix = f'controlplane-db @ git+{DB_REPOSITORY}@'
+    tags = [requirement[len(prefix):] for requirement in requirements if requirement.startswith(prefix)]
+    if len(tags) != 1 or not re.fullmatch(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', tags[0]):
+        raise ValueError('Invalid storage schema version tag')
+    lock = tomllib.loads((project / 'uv.lock').read_text())
+    packages = [pkg for pkg in lock['package'] if pkg['name'] == 'controlplane-db']
+    if len(packages) != 1 or packages[0]['version'] != tags[0][1:]:
+        raise ValueError('DB version differs from the package lock')
+    source, _, commit = packages[0]['source'].get('git', '').partition('#')
+    if source != f'{DB_REPOSITORY}?rev={tags[0]}' or not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('DB source differs from the package lock')
+    return tags[0], commit
+
+
 def prepare(directory, output):
     directory, output = Path(directory), Path(output)
-    tag = (directory / 'version').read_text().strip()
-    if not re.fullmatch(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', tag):
-        raise ValueError('Invalid storage schema version tag')
+    tag, locked_commit = db_dependency(directory)
     with tempfile.TemporaryDirectory() as work:
         commit, data = tagged_archive(tag, Path(work))
+    if commit != locked_commit:
+        raise ValueError('DB tag differs from the package lock')
     record = {'repository': 'hyperme-sh/controlplane-db', 'tag': tag, 'revision': commit,
               'sha256': hashlib.sha256(data).hexdigest()}
     prefix = 'storage-schema/'

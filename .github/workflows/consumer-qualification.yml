@@ -58,7 +58,7 @@ jobs:
           TEST_DATABASE_URL: postgresql+psycopg://postgres:package-test-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
           STORAGE_SCHEMA_DIRECTORY: ${{ runner.temp }}/allocation-storage-schema
         run: |
-          python3 scripts/prepare-storage-schema.py tests_artifacts/storage-schema "$STORAGE_SCHEMA_DIRECTORY"
+          python3 scripts/prepare-storage-schema.py . "$STORAGE_SCHEMA_DIRECTORY"
           .venv/bin/python -m pytest -v qualification/test_media_allocation_postgres.py qualification/test_media_object_postgres.py qualification/test_group_allocation_postgres.py qualification/test_group_object_postgres.py qualification/test_stream_postgres.py --junitxml="$TEST_EVIDENCE_DIR/allocation-storage.xml"
       - name: Media reference and cleanup coverage
         run: |

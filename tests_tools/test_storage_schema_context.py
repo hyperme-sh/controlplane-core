@@ -15,6 +15,15 @@ spec.loader.exec_module(module)
 PREFIX = 'storage-schema/'
 
 
+def project_files(directory, tag='v0.1.1', commit='a' * 40):
+    dependency = f'controlplane-db @ git+{module.DB_REPOSITORY}@{tag}'
+    (directory / 'pyproject.toml').write_text(f'[project]\ndependencies = ["{dependency}"]\n')
+    source = f'{module.DB_REPOSITORY}?rev={tag}#{commit}'
+    (directory / 'uv.lock').write_text(
+        f'[[package]]\nname = "controlplane-db"\nversion = "0.1.1"\nsource = {{ git = "{source}" }}\n'
+    )
+
+
 def fixture(tmp_path, monkeypatch, extra=(), omit=None):
     archive = tmp_path / 'storage.tar.gz'
     with tarfile.open(archive, 'w:gz') as target:
@@ -26,7 +35,7 @@ def fixture(tmp_path, monkeypatch, extra=(), omit=None):
             target.addfile(item, io.BytesIO(b'data'))
         for item in extra:
             target.addfile(item, io.BytesIO(b'x' * item.size) if item.isfile() else None)
-    (tmp_path / 'version').write_text('v0.1.1\n')
+    project_files(tmp_path)
     monkeypatch.setattr(module, 'tagged_archive', lambda tag, directory: ('a' * 40, archive.read_bytes()))
     return archive
 
@@ -81,7 +90,7 @@ def test_refuses_missing_member(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('tag', ['main', 'v0.1', 'refs/heads/v0.1.1', 'v0.1.1/other'])
 def test_requires_version_tag_before_fetch(tmp_path, tag):
-    (tmp_path / 'version').write_text(tag)
+    project_files(tmp_path, tag)
     with pytest.raises(ValueError, match='version tag'):
         module.prepare(tmp_path, tmp_path / 'output')
 
@@ -102,8 +111,12 @@ def test_resolves_tag_instead_of_branch_tip(tmp_path, monkeypatch):
     (schema / 'migrate.py').write_text('branch tip')
     subprocess.run(git + ['commit', '--quiet', '-am', 'later change'], check=True)
     monkeypatch.setattr(module, 'DB_REPOSITORY', source.as_uri())
-    (tmp_path / 'version').write_text('v0.1.1\n')
+    project_files(tmp_path, commit=commit)
     output = tmp_path / 'output'
     module.prepare(tmp_path, output)
     assert (output / 'migrate.py').read_text() == 'tagged'
     assert json.loads((output / 'source.json').read_text())['revision'] == commit
+
+    project_files(tmp_path, commit='0' * 40)
+    with pytest.raises(ValueError, match='tag differs'):
+        module.prepare(tmp_path, tmp_path / 'changed')

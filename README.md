@@ -390,8 +390,8 @@ The older permission-based storage routes keep their existing contract.
 ## Tenant storage process
 
 The runtime image carries `/opt/storage-schema` from the controlplane-db
-tag in `tests_artifacts/storage-schema/version`. Context preparation fetches
-that tag, records its resolved commit and archive digest, and copies the
+version declared in `pyproject.toml`. Context preparation fetches its tag,
+verifies the commit against the normal package lock, and copies the
 storage migrations. It rejects links, duplicate or missing members, and
 oversized content.
 
