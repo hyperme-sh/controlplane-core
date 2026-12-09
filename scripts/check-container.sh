@@ -22,7 +22,7 @@ docker build --build-arg "GIT_SHA=$GITHUB_SHA" --build-arg "WHEEL_SHA256=$wheel"
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
 docker save "$image" -o "$scratch/bundle-check.tar"
 python3 scripts/assert-no-source-bundles.py "$scratch/bundle-check.tar"
-test "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532'
+[[ "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532' ]]
 docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I - /usr/share/doc/controlplane-core < scripts/verify_notices.py
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I /opt/storage-schema/migrate.py --help >/dev/null
 docker image inspect "$image" --format '{{json .RootFS.Layers}}' > "$scratch/base-layers.json"

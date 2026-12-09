@@ -27,8 +27,8 @@ def _sso_row_to_read(row: SSOSettings) -> ReadSSOSettingsDto:
         provider=row.provider,  # type: ignore[arg-type]
         client_id=row.client_id or "",
         client_secret=row.client_secret,
-        scopes=list(row.scopes or []) if row.scopes else [],
-        redirect_uris=list(row.redirect_uris or []) if row.redirect_uris else [],
+        scopes=list(row.scopes or []),
+        redirect_uris=list(row.redirect_uris or []),
     )
 
 

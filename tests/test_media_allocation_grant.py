@@ -53,7 +53,7 @@ def test_exact_bound_proof_and_validity_boundaries(grant):
     assert message == b"spanopticon-media-allocation-v1\x00" + json.dumps(
         {"claims": claims, "keyId": "fixture"}, sort_keys=True, separators=(",", ":")).encode()
     # Verification is deliberately stateless; only an atomic source can consume.
-    assert verify(encode()) == verify(encode())
+    assert verify(encode()) == proof
 
 
 @pytest.mark.parametrize("field,value", [

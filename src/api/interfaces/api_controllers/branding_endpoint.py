@@ -63,7 +63,6 @@ async def upload_logo(
     logger.debug(f"Logo uploaded successfully with key: {key}")
     branding = await branding_service.get_branding()
     if branding is None:
-        current_user.tenant_id = current_user.tenant_id
         branding = await branding_service.create_branding(data=UpdateBrandingDto(logo_url=key, logo_type=file.content_type))
         return
     
