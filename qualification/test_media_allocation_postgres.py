@@ -1,6 +1,5 @@
 """CI-only PostgreSQL allocation consumer contracts with restricted roles."""
 import asyncio
-import base64
 from contextlib import asynccontextmanager
 from dataclasses import replace
 import importlib.util
@@ -8,7 +7,7 @@ import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from cryptography.hazmat.primitives.asymmetric import ec
+from allocation_owner import allocation_owner
 import psycopg
 from psycopg import sql
 import pytest
@@ -42,10 +41,8 @@ def registry():
                 async with await psycopg.AsyncConnection.connect(url, autocommit=True) as connection:
                     await connection.execute(sql.SQL('SET ROLE {}').format(sql.Identifier(runtime)))
                     yield connection
-            point = ec.derive_private_key(7, ec.SECP384R1()).public_key().public_numbers()
-            x, y = point.x.to_bytes(48), point.y.to_bytes(48)
-            principal = '.'.join(base64.urlsafe_b64encode(v).rstrip(b'=').decode() for v in (x, y))
-            scope = AllocationScope(issuer, tenant, 'media_p_' + (x+y).hex() + '_' + 'a'*32, principal, source, 'b'*64, 'c'*64)
+            principal, owner_hex = allocation_owner()
+            scope = AllocationScope(issuer, tenant, 'media_p_' + owner_hex + '_' + 'a'*32, principal, source, 'b'*64, 'c'*64)
             candidate = Reservation(scope, str(uuid4()), 1000, 1300)
             yield PostgresAllocationStore(tenant, issuer, connect, schema=schema), candidate, connect, schema
         finally:
