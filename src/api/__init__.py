@@ -55,13 +55,14 @@ async def lifespan(app: FastAPI):
     global _async_engine
     configure_logging()
     _async_engine = create_async_engine(normalize_database_url(settings.database_url))
-    maker = async_sessionmaker(_async_engine, expire_on_commit=False, autoflush=False)
-    configure_session_maker(maker)
-    await seed_initial_data()
-
-    await install_tenant_event_publisher(service_name=settings.service_name)
-
     async with AsyncExitStack() as stack:
+        stack.push_async_callback(_async_engine.dispose)
+        maker = async_sessionmaker(_async_engine, expire_on_commit=False, autoflush=False)
+        configure_session_maker(maker)
+        await seed_initial_data()
+
+        await install_tenant_event_publisher(service_name=settings.service_name)
+        stack.push_async_callback(shutdown_tenant_event_publisher)
         await stack.enter_async_context(core_job_worker(maker))
         try:
             from controlplane_edge.grpc_server import grpc_server_lifespan
@@ -79,10 +80,6 @@ async def lifespan(app: FastAPI):
             logger.debug("controlplane_edge.grpc_server not available; skipping gRPC")
 
         yield
-
-    await shutdown_tenant_event_publisher()
-    if _async_engine is not None:
-        await _async_engine.dispose()
 
 
 app = FastAPI(

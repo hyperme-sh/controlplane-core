@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
@@ -98,8 +97,9 @@ async def run(value):
                     while not server.started:
                         if serving.done(): raise Refused('Stream listener unavailable')
                         await asyncio.sleep(0.02)
-                guard=subprocess.Popen([sys.executable,str(Path(__file__).with_name('watchdog.py')),str(read_fd),value['mediaConfig']],
-                    pass_fds=(read_fd,),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                guard=await asyncio.create_subprocess_exec(
+                    sys.executable,str(Path(__file__).with_name('watchdog.py')),str(read_fd),value['mediaConfig'],
+                    pass_fds=(read_fd,),stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
                 os.close(read_fd);read_fd=None
                 controller=Controller(admission,MediaMTX(client,'http://127.0.0.1:9997'),lambda:heartbeat(write_fd))
 
@@ -108,7 +108,7 @@ async def run(value):
                     await controller.tick()
 
                 def running():
-                    return guard.poll() is None and not serving.done()
+                    return guard.returncode is None and not serving.done()
 
                 await wait_for_first_tick(tick, running)
                 while running():
@@ -121,7 +121,12 @@ async def run(value):
                 os.close(write_fd)
                 if read_fd is not None:os.close(read_fd)
                 if guard is not None:
-                    await asyncio.to_thread(guard.wait,2)
+                    try:
+                        await asyncio.wait_for(guard.wait(),2)
+                    except TimeoutError:
+                        if guard.returncode is None:
+                            guard.kill()
+                        await guard.wait()
                 server.should_exit=True
                 try:await asyncio.wait_for(serving,2)
                 except TimeoutError:serving.cancel()

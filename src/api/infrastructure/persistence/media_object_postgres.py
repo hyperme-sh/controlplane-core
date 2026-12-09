@@ -2,12 +2,11 @@
 from contextlib import asynccontextmanager,aclosing
 import hashlib
 import re
-from anyio import SpooledTemporaryFile
 from uuid import UUID
 from psycopg import sql
 
 from api.domain.media_allocation_grant import AllocationRejected
-from api.domain.tenant_objects import ObjectInputError,ObjectMetadata,ObjectUnavailable
+from api.domain.tenant_objects import ObjectInputError,ObjectMetadata,ObjectUnavailable,ciphertext_spool
 from api.domain.tenant_records import RecordConflict
 from api.infrastructure.externals.media_retirement_backend import media_key,provider_location
 
@@ -89,7 +88,7 @@ class PostgresMediaObjects:
         minimum,maximum=(33,64*1024*1024) if kind=='ciphertext' else (1,65536)
         if type(size) is not int or not minimum<=size<=maximum:raise ObjectInputError('Invalid media size')
         guard()
-        async with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        async with ciphertext_spool() as body:
             hashed,seen=hashlib.sha256(),0
             async for chunk in chunks:
                 if type(chunk) is not bytes:raise ObjectInputError('Invalid media body')
@@ -141,7 +140,7 @@ class PostgresMediaObjects:
         """
         key=media_key(UUID(self.store.tenant),kind,digest)
         guard()
-        async with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        async with ciphertext_spool() as body:
             async with self.store._locked() as cursor:
                 row=await self._object(cursor,object)
                 if row['phase']!=0:raise RecordConflict('Media object retired')

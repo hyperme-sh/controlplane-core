@@ -1,11 +1,10 @@
 """Private tenant object protocol. IDs name opaque bytes, never permissions."""
 from __future__ import annotations
 
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 import hashlib
 import re
-from tempfile import SpooledTemporaryFile
 from typing import AsyncIterator, BinaryIO, Protocol
 from uuid import UUID
 
@@ -65,6 +64,20 @@ def byte_range(value: str | None, size: int) -> tuple[int, int]:
     return start, end - start + 1
 
 
+@asynccontextmanager
+async def ciphertext_spool():
+    # The offline record codec imports this module without the HTTP runtime.
+    from anyio import CancelScope, SpooledTemporaryFile
+
+    spool = SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+    try:
+        yield spool
+    finally:
+        # A rolled upload owns a real file descriptor even after cancellation.
+        with CancelScope(shield=True):
+            await spool.aclose()
+
+
 class TenantObjects:
     """One explicit authenticated tenant and its selected private backend.
 
@@ -84,7 +97,7 @@ class TenantObjects:
             raise ObjectInputError("Invalid object size")
         digest, seen = hashlib.sha256(), 0
         # Temporary files contain only caller ciphertext and close on all exits.
-        with SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as spool:
+        async with ciphertext_spool() as spool:
             async for chunk in chunks:
                 if not isinstance(chunk, bytes):
                     raise ObjectInputError("Invalid upload body")
@@ -92,12 +105,12 @@ class TenantObjects:
                 if seen > size:
                     raise ObjectInputError("Upload exceeds declared size")
                 digest.update(chunk)
-                spool.write(chunk)
+                await spool.write(chunk)
             if seen != size or digest.hexdigest() != object_id:
                 raise ObjectInputError("Upload size or checksum mismatch")
-            spool.seek(0)
+            await spool.seek(0)
             metadata = ObjectMetadata(size, object_id)
-            created = await self.backend.put(key, spool, metadata)
+            created = await self.backend.put(key, spool.wrapped, metadata)
             if not created and await self.backend.head(key) != metadata:
                 raise ObjectUnavailable("Conflicting stored object")
             return created

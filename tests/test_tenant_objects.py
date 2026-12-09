@@ -242,14 +242,13 @@ async def test_upload_deadline_cancels_provider_before_closing_spool(monkeypatch
     import httpx
     import api.infrastructure.externals.tenant_object_s3 as adapter
     from api.interfaces.api_controllers import tenant_objects_endpoint as endpoint
-    from api.domain import tenant_objects as domain
-    from tempfile import SpooledTemporaryFile
+    from anyio import SpooledTemporaryFile
     spools = []
     def spool(**kwargs):
         value = SpooledTemporaryFile(**kwargs)
         spools.append(value)
         return value
-    monkeypatch.setattr(domain, "SpooledTemporaryFile", spool)
+    monkeypatch.setattr(anyio, "SpooledTemporaryFile", spool)
     exited = False
     async def slow(request):
         nonlocal exited
@@ -277,3 +276,14 @@ async def test_upload_deadline_cancels_provider_before_closing_spool(monkeypatch
         await endpoint.put_object(hashlib.sha256(b"abc").hexdigest(), request, store)
     assert exc.value.status_code == 503 and exited and spools[0].closed
     assert limiter.borrowed_tokens == 0
+
+
+@pytest.mark.asyncio
+async def test_upload_preserves_bytes_after_spool_rollover():
+    backend = Memory()
+    store = TenantObjects(uuid4(), backend)
+    first, last = b"x" * (1024 * 1024), b"tail"
+    data = first + last
+    object_id = hashlib.sha256(data).hexdigest()
+    assert await store.put(object_id, len(data), chunks(first, last))
+    assert backend.rows[object_key(store.tenant, object_id)][0] == data

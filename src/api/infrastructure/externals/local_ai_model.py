@@ -39,8 +39,7 @@ class OllamaModels:
                 ))
         except Exception as e:
             logger.error(f"Error listing Ollama models: {e}")
-        finally:
-            return models
+        return models
 
 
 class OllamaChat:
@@ -78,12 +77,10 @@ class OllamaChat:
         logger.debug(f"Current history before fetching from DB: {self.history}")
         stored_history = await history_service.get_histories_by_session_id(self.user_id, self.current_session)
         logger.debug(f"Stored history fetched from DB: {stored_history}")
-        previous_histories = stored_history["histories"]
-        logger.debug(f"Memory fetched from DB: {len(previous_histories)} items")
-        for item in previous_histories:
-            self.history.append(HumanMessage(content=item["query"]))
-            self.history.append(AIMessage(content=item["response"]))
-    
+        for history in stored_history:
+            for item in history.histories:
+                self.history.append(HumanMessage(content=item.query))
+                self.history.append(AIMessage(content=item.response))
 
     async def generate_response(self, question: str, background_tasks: BackgroundTasks):
         await self.feed_previous_conversations(self.local_ai_service)
