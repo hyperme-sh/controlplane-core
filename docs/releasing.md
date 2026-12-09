@@ -8,14 +8,14 @@ archives are build inputs for the runtime image.
 
 After the owner explicitly authorizes a stable version, dispatch
 [**Publish the qualified Core Storage version**](https://github.com/hyperme-sh/controlplane-core/actions/workflows/publish-storage-version.yml)
-from main. Supply the existing Git version tag `vMAJOR.MINOR.PATCH` and the
-successful main package run for its exact commit. The retained tag must have
-been published by that run. The publisher copies the retained tag to the
+from main with the existing Git version tag `vMAJOR.MINOR.PATCH`. The workflow
+finds the successful main package run for that commit and refuses missing or
+ambiguous qualification. The retained tag must have been published by that run. The publisher copies the retained tag to the
 authorized GHCR version after verifying its source and recorded digest. An
 existing version tag must match the same qualified manifest.
 
 For a separately authorized Azure mirror, use **Publish the qualified runtime
-version to Azure** with the same version and qualification run. This workflow
+version to Azure** with the same version. This workflow
 verifies the existing GHCR version tag, attests the publication manifest, and
 copies it to ACR under the same version.
 
