@@ -57,8 +57,10 @@ uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
 if (( ${#fixture_wheels[@]} )); then
   uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
 else
+sed -n '/^controlplane-db @ git+/p' "$scratch/requirements.txt" > "$scratch/db-override.txt"
+test -s "$scratch/db-override.txt"
 uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events
-uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" "$scratch"/dist/*.whl
+uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --overrides "$scratch/db-override.txt" "$scratch"/dist/*.whl
 fi
 cp -R tests "$scratch/"
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/wheel.xml")
@@ -86,7 +88,7 @@ CHECK
 if (( ${#fixture_wheels[@]} )); then
   uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
 else
-  uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --reinstall "$scratch"/rebuilt/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --overrides "$scratch/db-override.txt" --reinstall "$scratch"/rebuilt/*.whl
   uv pip check --python "$scratch/venv/bin/python"
 fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")
