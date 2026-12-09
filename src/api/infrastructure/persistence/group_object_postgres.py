@@ -31,7 +31,7 @@ class PostgresGroupObjects:
         self.refs=sql.Identifier(store.schema,'storage_group_refs')
 
     async def _object(self,cursor,object,owner=None):
-        if type(object) is not str or not re.fullmatch(r'set_p_[a-f0-9]{128}_[a-f0-9]{32}',object):
+        if type(object) is not str or not re.fullmatch(r'set_p_[a-f0-9]{192}_[a-f0-9]{32}',object):
             raise ObjectInputError('Invalid group object')
         await cursor.execute(sql.SQL('SELECT * FROM {} WHERE tenant_id=%s AND set_id=%s FOR UPDATE').format(self.store._table()),(self.store.tenant,object))
         row=await cursor.fetchone()
@@ -73,7 +73,7 @@ class PostgresGroupObjects:
             guard()
 
     async def put(self,*,object,owner,digest,size,chunks,guard):
-        if type(owner) is not str or len(owner)!=87:raise ObjectInputError('Invalid group owner')
+        if type(owner) is not str or len(owner)!=129:raise ObjectInputError('Invalid group owner')
         key=group_key(UUID(self.store.tenant),object,digest)
         minimum,maximum=1,65536
         if type(size) is not int or not minimum<=size<=maximum:raise ObjectInputError('Invalid group size')

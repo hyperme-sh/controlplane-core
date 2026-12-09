@@ -61,7 +61,7 @@ def test_domain_key_signature_encoding_and_json_refusals(retirement):
 
 def test_scope_and_signer_configuration_refuse_malformed_inputs(retirement):
     scope,key,_,_,_=retirement
-    for field,value in [('tenant','bad'),('issuer',str(UUID(int=0))),('source',None),('command','E'*64),('command',None),('owner','bad'),('owner','a'*43+'.'+'b'*43),('owner','!'*43+'.'+'b'*43),('object',scope.object[:-1]+'z')]:
+    for field,value in [('tenant','bad'),('issuer',str(UUID(int=0))),('source',None),('command','E'*64),('command',None),('owner','bad'),('owner','a'*64+'.'+'b'*64),('owner','!'*43+'.'+'b'*43),('object',scope.object[:-1]+'z')]:
         with pytest.raises(AllocationRejected):replace(scope,**{field:value}).claims()
     for kid,private in [('!',key),(None,key),('source',object())]:
         with pytest.raises(AllocationRejected):RetirementRequestSigner(issuer=scope.issuer,tenant=scope.tenant,source=scope.source,key_id=kid,signing_key=private)

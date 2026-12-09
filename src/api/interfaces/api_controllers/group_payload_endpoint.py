@@ -45,7 +45,7 @@ def group_objects_service(request:Request,objects=Depends(object_store,scope='re
 
 
 def valid_path(set_id,digest):
-    if not re.fullmatch(r'set_p_[a-f0-9]{128}_[a-f0-9]{32}',set_id) or not re.fullmatch('[a-f0-9]{64}',digest):
+    if not re.fullmatch(r'set_p_[a-f0-9]{192}_[a-f0-9]{32}',set_id) or not re.fullmatch('[a-f0-9]{64}',digest):
         raise HTTPException(400,'Invalid group wrap reference',headers=PRIVATE)
 
 
@@ -63,7 +63,7 @@ async def upload(set_id:str,digest:str,request:Request,store=Depends(group_objec
             request.headers.get('content-encoding','identity')!='identity'):
         raise HTTPException(415,'Expected opaque bytes',headers=PRIVATE)
     owners=request.headers.getlist('x-group-owner');lengths=request.headers.getlist('content-length')
-    if len(owners)!=1 or re.fullmatch(r'[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}',owners[0]) is None:
+    if len(owners)!=1 or re.fullmatch(r'[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}',owners[0]) is None:
         raise HTTPException(400,'Group owner required',headers=PRIVATE)
     if len(lengths)!=1 or re.fullmatch('[1-9][0-9]{0,4}',lengths[0]) is None:
         raise HTTPException(411,'Group wrap length required',headers=PRIVATE)

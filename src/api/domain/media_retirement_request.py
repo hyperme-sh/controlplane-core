@@ -28,10 +28,10 @@ class RetirementScope:
         for value in (self.issuer,self.tenant,self.source): _uuid(value)
         if type(self.command) is not str or not re.fullmatch('[0-9a-f]{64}',self.command):
             raise AllocationRejected('Invalid retirement command')
-        if type(self.owner) is not str or len(self.owner)!=87 or self.owner.count('.')!=1:
+        if type(self.owner) is not str or len(self.owner)!=129 or self.owner.count('.')!=1:
             raise AllocationRejected('Invalid retirement owner')
-        x,y=(_b64(part,32) for part in self.owner.split('.'))
-        try: ec.EllipticCurvePublicNumbers(int.from_bytes(x),int.from_bytes(y),ec.SECP256R1()).public_key()
+        x,y=(_b64(part,48) for part in self.owner.split('.'))
+        try: ec.EllipticCurvePublicNumbers(int.from_bytes(x),int.from_bytes(y),ec.SECP384R1()).public_key()
         except ValueError as exc: raise AllocationRejected('Invalid retirement owner') from exc
         prefix='media_p_'+(x+y).hex()+'_'
         if type(self.object) is not str or not self.object.startswith(prefix) or not re.fullmatch('[0-9a-f]{32}',self.object[len(prefix):]):

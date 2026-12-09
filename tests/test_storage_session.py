@@ -167,7 +167,7 @@ def test_retirement_requires_its_own_exact_scope(tokens):
 
 
 def test_media_payload_scope_is_distinct_from_legacy_records_and_retirement(tokens):
-    path='/api/v1/storage/media/payloads/media_p_'+'a'*128+'_'+'b'*32+'/ciphertext/'+'c'*64
+    path='/api/v1/storage/media/payloads/media_p_'+'a'*192+'_'+'b'*32+'/ciphertext/'+'c'*64
     assert auth.request_operation('PUT',path)=='media.payload.write'
     assert auth.SCOPES['media.payload.write']=='storage:media:payload:write'
     for method in ('HEAD','DELETE','POST'):
@@ -187,7 +187,7 @@ def test_media_payload_scope_is_distinct_from_legacy_records_and_retirement(toke
 
 
 def test_ciphertext_lookup_is_read_only_and_exact():
-    path='/api/v1/storage/media/payloads/media_p_'+'a'*128+'_'+'b'*32+'/ciphertext'
+    path='/api/v1/storage/media/payloads/media_p_'+'a'*192+'_'+'b'*32+'/ciphertext'
     assert auth.request_operation('GET',path)=='media.payload.read'
     for method in ('PUT','DELETE','POST','HEAD'):
         assert auth.request_operation(method,path) is None
@@ -220,7 +220,7 @@ def test_group_allocation_requires_its_own_exact_operation_and_scope(tokens):
 
 def test_group_wrap_scopes_are_separate_and_paths_exact(tokens):
     tenant,now,mint=tokens
-    path='/api/v1/storage/groups/wraps/set_p_'+'a'*128+'_'+'b'*32+'/'+'c'*64
+    path='/api/v1/storage/groups/wraps/set_p_'+'a'*192+'_'+'b'*32+'/'+'c'*64
     for method,operation in [('GET','read'),('PUT','write')]:
         selected='group.wrap.'+operation
         assert auth.request_operation(method,path)==selected

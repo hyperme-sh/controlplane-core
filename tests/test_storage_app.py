@@ -149,7 +149,7 @@ async def test_observer_capacity_refuses_before_database_and_releases(db, monkey
     first, second = object(), object()
     limiter.acquire_on_behalf_of_nowait(first)
     limiter.acquire_on_behalf_of_nowait(second)
-    body = {'object': 'media_p_' + 'a'*128 + '_' + 'b'*32, 'references': []}
+    body = {'object': 'media_p_' + 'a'*192 + '_' + 'b'*32, 'references': []}
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=runtime.app), base_url='http://unit') as client:
             response = await client.post('/api/v1/storage/media/observe', json=body, headers={'authorization':'Bearer unit'})

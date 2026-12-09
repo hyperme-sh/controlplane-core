@@ -42,8 +42,8 @@ def registry():
                 async with await psycopg.AsyncConnection.connect(url, autocommit=True) as connection:
                     await connection.execute(sql.SQL('SET ROLE {}').format(sql.Identifier(runtime)))
                     yield connection
-            point = ec.derive_private_key(7, ec.SECP256R1()).public_key().public_numbers()
-            x, y = point.x.to_bytes(32), point.y.to_bytes(32)
+            point = ec.derive_private_key(7, ec.SECP384R1()).public_key().public_numbers()
+            x, y = point.x.to_bytes(48), point.y.to_bytes(48)
             principal = '.'.join(base64.urlsafe_b64encode(v).rstrip(b'=').decode() for v in (x, y))
             scope = GroupAllocationScope(issuer, tenant, 'set_p_' + (x+y).hex() + '_' + 'a'*32, principal, source, 'b'*64, 'c'*64, 'same-group')
             candidate = GroupReservation(scope, str(uuid4()), 1000, 1300)

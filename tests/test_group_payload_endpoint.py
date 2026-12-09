@@ -15,10 +15,10 @@ from api.domain.tenant_records import RecordConflict
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
 
-SET='set_p_'+'a'*128+'_'+'b'*32
+SET='set_p_'+'a'*192+'_'+'b'*32
 DIGEST='d'*64
 PATH='/storage/groups/wraps/'+SET+'/'+DIGEST
-OWNER='a'*43+'.'+'b'*43
+OWNER='a'*64+'.'+'b'*64
 HEADERS={'Content-Type':'application/octet-stream','X-Group-Owner':OWNER}
 
 

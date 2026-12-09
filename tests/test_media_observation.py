@@ -11,8 +11,8 @@ from api.domain.tenant_objects import ObjectInputError, ObjectMetadata, ObjectUn
 from api.domain.tenant_records import RecordConflict
 from api.infrastructure.externals.media_retirement_backend import RETIRED
 
-TENANT=str(UUID(int=1));ISSUER=str(UUID(int=2));OWNER='a'*43+'.'+'b'*43
-OBJECT='media_p_'+'a'*128+'_'+'b'*32
+TENANT=str(UUID(int=1));ISSUER=str(UUID(int=2));OWNER='a'*64+'.'+'b'*64
+OBJECT='media_p_'+'a'*192+'_'+'b'*32
 DIGEST='c'*64;LOCATION='d'*64
 REF={'kind':'ciphertext','digest':DIGEST}
 
