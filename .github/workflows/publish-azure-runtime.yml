@@ -7,10 +7,6 @@ on:
         description: Existing authorized vX.Y.Z source tag
         required: true
         type: string
-      test_run:
-        description: Successful runtime qualification run for this version
-        required: true
-        type: string
 
 permissions: {}
 concurrency:
@@ -18,7 +14,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  qualify:
+    if: github.repository == 'hyperme-sh/controlplane-core' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 8
+    outputs:
+      qualification-run: ${{ steps.source.outputs.qualification-run }}
+      source-revision: ${{ steps.source.outputs.source-revision }}
+      image-digest: ${{ steps.source.outputs.image-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the source tag and the qualifying main run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ inputs.version }}
+        run: python3 scripts/verify-storage-qualification.py "$VERSION_TAG" >> "$GITHUB_OUTPUT"
+
   sign:
+    needs: qualify
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -30,7 +49,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION_TAG: ${{ inputs.version }}
-      TEST_RUN: ${{ inputs.test_run }}
+      TEST_RUN: ${{ needs.qualify.outputs.qualification-run }}
+      SOURCE_REVISION: ${{ needs.qualify.outputs.source-revision }}
+      QUALIFIED_DIGEST: ${{ needs.qualify.outputs.image-digest }}
     outputs:
       digest: ${{ steps.manifest.outputs.digest }}
       manifest: ${{ steps.manifest.outputs.manifest }}
@@ -42,27 +63,16 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$TEST_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION_TAG" --jq .ref)" == "refs/tags/$VERSION_TAG" ]]
-          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION_TAG" --jq .sha)
-          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN")
-          attempt=$(jq -er --arg sha "$revision" --arg version "$VERSION_TAG" '
-            select(.head_sha == $sha and .head_branch == "main" and .event == "push"
-                   and .head_repository.full_name == .repository.full_name
-                   and .path == ".github/workflows/package.yml" and .conclusion == "success")
-            | .run_attempt | select(type == "number" and . > 0)
-          ' <<< "$run")
-          digest=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN/attempts/$attempt/jobs" |
-            jq -er '[.[].jobs[] | select(.conclusion == "success" and (.name | test("^Qualified OCI sha256:[a-f0-9]{64}$")))
-              | .name | sub("^Qualified OCI "; "")] | select(length == 1) | .[0]')
+          [[ "$SOURCE_REVISION" =~ ^[a-f0-9]{40}$ && "$QUALIFIED_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$VERSION_TAG" --jq .sha)" == "$SOURCE_REVISION" ]]
           work="$RUNNER_TEMP/acr-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -m 700 -- "$work"
           path="$work/runtime-release-manifest.json"
           jq -cn --arg repository "$GITHUB_REPOSITORY" --arg image "ghcr.io/hyperme-sh/controlplane-core/storage" \
-            --arg source_sha "$revision" --arg version "$VERSION_TAG" --arg digest "$digest" \
+            --arg source_sha "$SOURCE_REVISION" --arg version "$VERSION_TAG" --arg digest "$QUALIFIED_DIGEST" \
             --arg test_run_id "$TEST_RUN" --arg acr_repository "controlplane-core" \
             '{schema:1, $repository, $image, $acr_repository, $version, $source_sha, $digest, $test_run_id}' > "$path"
-          printf 'digest=%s\npath=%s\nmanifest=%s\n' "$digest" "$path" "$(base64 -w0 "$path")" >> "$GITHUB_OUTPUT"
+          printf 'digest=%s\npath=%s\nmanifest=%s\n' "$QUALIFIED_DIGEST" "$path" "$(base64 -w0 "$path")" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: ${{ steps.manifest.outputs.path }}
@@ -72,7 +82,7 @@ jobs:
 
   verify:
     if: github.ref == 'refs/heads/main'
-    needs: sign
+    needs: [sign, qualify]
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
@@ -81,7 +91,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION_TAG: ${{ inputs.version }}
-      TEST_RUN: ${{ inputs.test_run }}
+      TEST_RUN: ${{ needs.qualify.outputs.qualification-run }}
       DIGEST: ${{ needs.sign.outputs.digest }}
       MANIFEST: ${{ needs.sign.outputs.manifest }}
     steps:

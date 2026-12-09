@@ -7,10 +7,6 @@ on:
         description: Existing authorized Core Storage source tag (vMAJOR.MINOR.PATCH)
         type: string
         required: true
-      qualification_run:
-        description: Successful main package run that published the qualified image
-        type: string
-        required: true
 
 permissions: {}
 concurrency:
@@ -38,8 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_TAG: ${{ inputs.version }}
-          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
-        run: python3 scripts/verify-storage-qualification.py "$VERSION_TAG" "$QUALIFICATION_RUN" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/verify-storage-qualification.py "$VERSION_TAG" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: verify

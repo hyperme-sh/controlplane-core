@@ -1,4 +1,4 @@
-"""Resolve the retained image tag from an authorized source tag and a main CI run."""
+"""Resolve the retained image tag for an authorized stable version."""
 
 import base64
 import json
@@ -73,9 +73,9 @@ def job_order(job):
     return attempt, job_id
 
 
-def verify(tag, run_id, fetch=github):
-    if not VERSION.fullmatch(tag) or not POSITIVE.fullmatch(run_id):
-        raise ValueError("An existing stable tag and a numeric qualification run are required")
+def verify(tag, fetch=github):
+    if not VERSION.fullmatch(tag):
+        raise ValueError("An existing stable version tag is required")
     revision = source_revision(tag, fetch)
     metadata = fetch(f"contents/pyproject.toml?ref={revision}")
     if metadata["encoding"] != "base64":
@@ -84,8 +84,13 @@ def verify(tag, run_id, fetch=github):
     if project["name"] != "controlplane-core" or project["version"] != tag[1:]:
         raise ValueError("Source package version differs from the authorized tag")
 
-    run = fetch(f"actions/runs/{run_id}")
-    if not (str(run["id"]) == run_id and run["head_sha"] == revision
+    listing = fetch("actions/workflows/package.yml/runs?event=push&branch=main&status=success"
+                    f"&head_sha={revision}&per_page=2")
+    if listing["total_count"] != 1 or len(listing["workflow_runs"]) != 1:
+        raise ValueError("Expected one successful main-package run for the tagged revision")
+    run, = listing["workflow_runs"]
+    run_id = str(run["id"])
+    if not (POSITIVE.fullmatch(run_id) and run["head_sha"] == revision
             and run["head_branch"] == "main" and run["event"] == "push"
             and run["path"] == ".github/workflows/package.yml" and run["conclusion"] == "success"
             and run["head_repository"]["full_name"] == REPOSITORY
@@ -106,12 +111,17 @@ def verify(tag, run_id, fetch=github):
     if len(records) != 1 or records[0]["conclusion"] != "success":
         raise ValueError("Expected one successful digest record for the selected publication attempt")
     digest = DIGEST_JOB.fullmatch(records[0]["name"])[1]
-    return f"sha-{revision}-{run_id}-{attempt}", revision, digest
+    successful_records = {job["name"] for job in jobs
+                          if job["conclusion"] == "success" and DIGEST_JOB.fullmatch(job["name"])}
+    if successful_records != {records[0]["name"]}:
+        raise ValueError("Multiple qualified digests for the tagged revision")
+    return f"sha-{revision}-{run_id}-{attempt}", revision, digest, run_id
 
 
 if __name__ == "__main__":
     try:
-        tag, revision, digest = verify(sys.argv[1], sys.argv[2])
+        version, = sys.argv[1:]
+        tag, revision, digest, run_id = verify(version)
     except (ValueError, KeyError, URLError) as error:
         raise SystemExit(f"Storage qualification refused: {error}") from error
-    print(f"image-tag={tag}\nsource-revision={revision}\nimage-digest={digest}")
+    print(f"image-tag={tag}\nsource-revision={revision}\nimage-digest={digest}\nqualification-run={run_id}")

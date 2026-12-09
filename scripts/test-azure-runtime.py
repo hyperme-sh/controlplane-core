@@ -67,14 +67,14 @@ docker() {
                          mock + script + '\nensure_version "fixture.azurecr.io/test:v1.2.3"'],
                         env={'STATUS': status, 'DIGEST': 'sha256:' + 'a' * 64,
                              'DOCKER_CONFIG': temp, 'CALLS': str(calls),
-                             'source': 'ghcr.io/hyperme-sh/controlplane-core/storage:v1.2.3'},
+                             'source_repository': 'ghcr.io/hyperme-sh/controlplane-core/storage'},
                         capture_output=True, text=True, check=False,
                     )
                     self.assertEqual(result.returncode == 0, success, result.stderr)
                     self.assertEqual(calls.exists(), copy)
                     if copy:
                         self.assertTrue(calls.read_text().rstrip().endswith(
-                            " ghcr.io/hyperme-sh/controlplane-core/storage:v1.2.3"))
+                            " ghcr.io/hyperme-sh/controlplane-core/storage@sha256:" + "a" * 64))
 
 
 if __name__ == '__main__':

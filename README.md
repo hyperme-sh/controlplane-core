@@ -731,8 +731,8 @@ use this path. Existing native room authority checks remain mandatory.
 
 The main-only **Publish the qualified runtime version to Azure** workflow
 mirrors a published Core Storage `vX.Y.Z` tag from GHCR after verifying its
-qualified digest. Supply the successful main `package.yml` run that qualified
-the version.
+qualified digest. Supply the existing version tag. The workflow discovers the
+successful main `package.yml` run for its exact revision.
 The publisher records the attested manifest in its successful run summary.
 
 Decode the base64 value labeled `ACR manifest base64` in that summary:
