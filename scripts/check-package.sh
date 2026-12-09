@@ -33,7 +33,7 @@ if (( ${#fixture_wheels[@]} == 0 )); then uv lock --check; fi
 sync_environment() {
   uv sync --frozen --python 3.13 "${sync_options[@]}"
   if (( ${#fixture_wheels[@]} )); then
-    uv pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
+    uv --no-config pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
   fi
 }
 pytest_options=()
@@ -55,10 +55,10 @@ uv export --frozen "${export_options[@]}" --no-emit-project --format requirement
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
 if (( ${#fixture_wheels[@]} )); then
-  uv pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
 else
 uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events
-uv pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" "$scratch"/dist/*.whl
+uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" "$scratch"/dist/*.whl
 fi
 cp -R tests "$scratch/"
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/wheel.xml")
@@ -84,9 +84,9 @@ with ZipFile(argv[1]) as fresh, ZipFile(argv[2]) as rebuilt:
         raise SystemExit("The rebuilt wheel differs from the fresh wheel")
 CHECK
 if (( ${#fixture_wheels[@]} )); then
-  uv pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
 else
-  uv pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --reinstall "$scratch"/rebuilt/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --reinstall "$scratch"/rebuilt/*.whl
   uv pip check --python "$scratch/venv/bin/python"
 fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")

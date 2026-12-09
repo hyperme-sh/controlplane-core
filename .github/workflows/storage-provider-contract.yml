@@ -40,7 +40,7 @@ jobs:
             --no-install-package controlplane-identity --no-install-package controlplane-db
             --no-install-package controlplane-events)
           uv sync --frozen --python 3.13 "${skipped[@]}"  # NOSONAR: locked dependencies; only this project's editable install builds
-          uv pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
+          uv --no-config pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
       - name: Check restricted tenant configuration against disposable PostgreSQL
         env:
           TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
