@@ -2,12 +2,11 @@
 from contextlib import asynccontextmanager,aclosing
 import hashlib
 import re
-from tempfile import SpooledTemporaryFile
 from uuid import UUID
 from psycopg import sql
 
 from api.domain.media_allocation_grant import AllocationRejected
-from api.domain.tenant_objects import ObjectInputError,ObjectMetadata,ObjectUnavailable
+from api.domain.tenant_objects import ObjectInputError,ObjectMetadata,ObjectUnavailable,ciphertext_spool
 from api.domain.tenant_records import RecordConflict
 from api.infrastructure.externals.media_retirement_backend import media_key,provider_location
 
@@ -89,13 +88,13 @@ class PostgresMediaObjects:
         minimum,maximum=(33,64*1024*1024) if kind=='ciphertext' else (1,65536)
         if type(size) is not int or not minimum<=size<=maximum:raise ObjectInputError('Invalid media size')
         guard()
-        with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        async with ciphertext_spool() as body:
             hashed,seen=hashlib.sha256(),0
             async for chunk in chunks:
                 if type(chunk) is not bytes:raise ObjectInputError('Invalid media body')
                 seen+=len(chunk)
                 if seen>size:raise ObjectInputError('Media body exceeds declared size')
-                hashed.update(chunk);body.write(chunk);guard()
+                hashed.update(chunk);await body.write(chunk);guard()
             if seen!=size or hashed.hexdigest()!=digest:raise ObjectInputError('Media checksum or size mismatch')
             await self._reserve(object,owner,kind,digest,size,guard)
             # The durable reference survives errors in this second transaction.
@@ -103,9 +102,9 @@ class PostgresMediaObjects:
                 row=await self._object(cursor,object,owner)
                 if row['phase']!=0:raise RecordConflict('Media object retired')
                 await self._location(cursor,object)
-                guard();body.seek(0)
+                guard();await body.seek(0)
                 metadata=ObjectMetadata(size,digest)
-                created=await self.backend.put(key,body,metadata)
+                created=await self.backend.put(key,body.wrapped,metadata)
                 if not created and await self.backend.head(key)!=metadata:
                     raise ObjectUnavailable('Media provider object unavailable')
                 guard()
@@ -141,7 +140,7 @@ class PostgresMediaObjects:
         """
         key=media_key(UUID(self.store.tenant),kind,digest)
         guard()
-        with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        async with ciphertext_spool() as body:
             async with self.store._locked() as cursor:
                 row=await self._object(cursor,object)
                 if row['phase']!=0:raise RecordConflict('Media object retired')
@@ -162,12 +161,12 @@ class PostgresMediaObjects:
                         guard()
                         if type(chunk) is not bytes or seen+len(chunk)>size:
                             raise ObjectUnavailable('Invalid media provider bytes')
-                        seen+=len(chunk);hashed.update(chunk);body.write(chunk)
+                        seen+=len(chunk);hashed.update(chunk);await body.write(chunk)
                 if seen!=size or hashed.hexdigest()!=digest:
                     raise ObjectUnavailable('Media provider checksum mismatch')
                 guard()
-            guard();body.seek(0)
-            yield body,metadata
+            guard();await body.seek(0)
+            yield body.wrapped,metadata
 
     async def cleanup(self,*,object,command,guard):
         if type(command) is not str or not re.fullmatch('[0-9a-f]{64}',command):

@@ -342,10 +342,11 @@ class BoundedPublisher:
     async def __aexit__(self, *_):
         self.task.cancel()
         try:
-            await self.task
-        except asyncio.CancelledError:
-            pass
-        self.task = None
+            result, = await asyncio.gather(self.task, return_exceptions=True)
+            if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                raise result
+        finally:
+            self.task = None
 
     async def __call__(self, measurement):
         if self.task is None or self.task.done():

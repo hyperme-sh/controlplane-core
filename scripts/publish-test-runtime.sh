@@ -10,7 +10,7 @@ if [[ "$current" != "$GITHUB_SHA" ]]; then
   exit 0
 fi
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
-test "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA"
+[[ "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')" = "$GITHUB_SHA" ]]
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/storage-channel-login.XXXXXX")
 repository="ghcr.io/${GITHUB_REPOSITORY,,}/storage"
@@ -40,7 +40,7 @@ digest=$(awk '/digest: sha256:/ {print $3}' <<< "$pushed")
 [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 [[ "$(manifest_digest "$retained")" == "$digest" ]]
 docker pull "$retained"
-test "$(docker image inspect "$retained" --format '{{.Id}}')" = "$image"
+[[ "$(docker image inspect "$retained" --format '{{.Id}}')" = "$image" ]]
 
 current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
 if [[ "$current" == "$GITHUB_SHA" ]]; then

@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager,aclosing
 import hashlib
 import re
-from tempfile import SpooledTemporaryFile
+from io import BytesIO
 from uuid import UUID
 from psycopg import sql
 
@@ -78,7 +78,7 @@ class PostgresGroupObjects:
         minimum,maximum=1,65536
         if type(size) is not int or not minimum<=size<=maximum:raise ObjectInputError('Invalid group size')
         guard()
-        with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        with BytesIO() as body:
             hashed,seen=hashlib.sha256(),0
             async for chunk in chunks:
                 if type(chunk) is not bytes:raise ObjectInputError('Invalid group body')
@@ -110,7 +110,7 @@ class PostgresGroupObjects:
         """
         key=group_key(UUID(self.store.tenant),object,digest)
         guard()
-        with SpooledTemporaryFile(max_size=1024*1024,mode='w+b') as body:
+        with BytesIO() as body:
             async with self.store._locked() as cursor:
                 row=await self._object(cursor,object)
                 if row['phase']!=0:raise RecordConflict('Group object retired')
