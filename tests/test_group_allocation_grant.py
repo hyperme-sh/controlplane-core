@@ -162,10 +162,8 @@ def test_media_domain_cannot_authorize_a_group(grant):
         verify(expected=replace(scope, set_id=scope.set_id.replace("set_p_", "media_p_")))
 
 
-def test_p256_owner_and_matching_object_are_refused(grant):
-    point = ec.derive_private_key(7, ec.SECP256R1()).public_key().public_numbers()
-    x, y = point.x.to_bytes(32), point.y.to_bytes(32)
-    legacy = replace(grant[0], owner=b64(x) + "." + b64(y),
-                     set_id="set_p_" + (x + y).hex() + "_" + "a" * 32)
+def test_p256_owner_and_matching_object_are_refused(grant, legacy_allocation_owner):
+    owner, point_hex = legacy_allocation_owner
+    scope = replace(grant[0], owner=owner, set_id="set_p_" + point_hex + "_" + "a" * 32)
     with pytest.raises(AllocationRejected):
-        legacy.claims()
+        scope.claims()

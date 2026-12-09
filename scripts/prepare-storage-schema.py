@@ -8,6 +8,9 @@ import tarfile
 
 
 FILES = frozenset({'001_storage.sql', 'migrate.py', 'README.md', '002_media_objects.sql', 'media_migrate.py', 'MEDIA.md', '003_media_locations.sql', 'media_location_migrate.py', '004_group_objects.sql', 'group_migrate.py', 'GROUPS.md', '005_group_locations.sql', 'group_location_migrate.py', '006_stream_sessions.sql', 'stream_migrate.py', 'STREAMING.md'})
+# This source distribution also carries the wire-budget migration, owned by
+# another consumer. Its files are deliberately excluded from the Core image.
+OTHER_OWNER_FILES = {'007_wire_budget.sql', 'WIRE.md', 'wire_migrate.py'}
 MAX_ARCHIVE = 16 * 1024 * 1024
 MAX_FILE = 128 * 1024
 
@@ -42,6 +45,8 @@ def prepare(directory, output):
             if not member.name.startswith(prefix):
                 continue
             name = member.name[len(prefix):]
+            if name in OTHER_OWNER_FILES:
+                continue
             if not name and member.isdir():
                 continue
             if (name not in FILES or name in selected or not member.isfile()
