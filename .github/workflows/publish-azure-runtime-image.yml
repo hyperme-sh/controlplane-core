@@ -56,7 +56,8 @@ jobs:
           registry=${ACR_NAME:?Configure the designated release registry}
           [[ "$registry" =~ ^[a-z0-9]{5,50}$ ]]
           server="$registry.azurecr.io"
-          source="ghcr.io/hyperme-sh/controlplane-core/storage:$VERSION_TAG"
+          source_repository="ghcr.io/hyperme-sh/controlplane-core/storage"
+          source="$source_repository:$VERSION_TAG"
           target="$server/controlplane-core:$VERSION_TAG"
           az acr show --name "$registry" | jq -e --arg server "$server" '
             .loginServer == $server and .roleAssignmentMode == "AbacRepositoryPermissions" and .adminUserEnabled == false
@@ -75,7 +76,7 @@ jobs:
               error=$(cat "$DOCKER_CONFIG/lookup.err")
               if [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
                     "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]; then
-                docker buildx imagetools create --prefer-index=false --tag "$ref" "$source"
+                docker buildx imagetools create --prefer-index=false --tag "$ref" "$source_repository@$DIGEST"
               else
                 printf '%s\n' "$error" >&2
                 return 1
