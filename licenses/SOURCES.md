@@ -1,6 +1,7 @@
 > Superseded: runtime images no longer download or include source archives.
 > LICENSE/NOTICE and dependency legal texts remain. The records below describe
 > prior builds and are retained for historical review, not current build steps.
+> The active manifest also records the CPython 3.13 psycopg-binary 3.3.10 wheel used by the DB v0.1.1 dependency. The 3.3.6 libcrypt evidence below describes the earlier wheel.
 
 # Core source and replacement preparation
 
