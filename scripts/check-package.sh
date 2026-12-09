@@ -46,11 +46,11 @@ fi
 sync_environment
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-python3 scripts/prepare-storage-schema.py tests_artifacts/storage-schema "$scratch/storage-schema"
 uv run --frozen "${run_options[@]}" pytest "${pytest_options[@]}" --junitxml="$scratch/source.xml"
 uv build --out-dir "$scratch/dist"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/dist"
 uv run --frozen "${run_options[@]}" pytest -q tests_tools
+python3 scripts/prepare-storage-schema.py tests_artifacts/storage-schema "$scratch/storage-schema"
 uv export --frozen "${export_options[@]}" --no-emit-project --format requirements-txt --output-file "$scratch/requirements.txt" >/dev/null
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
