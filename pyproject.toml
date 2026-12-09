@@ -58,3 +58,6 @@ allow-direct-references = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.uv]
+override-dependencies = ["controlplane-db @ git+https://github.com/hyperme-sh/controlplane-db.git@v0.1.1"]
