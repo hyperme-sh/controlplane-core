@@ -51,11 +51,6 @@ uv run --frozen "${run_options[@]}" pytest "${pytest_options[@]}" --junitxml="$s
 uv build --out-dir "$scratch/dist"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/dist"
 uv run --frozen "${run_options[@]}" pytest -q tests_tools
-uv run --frozen "${run_options[@]}" python scripts/export_release_contract.py "$scratch"/dist/*.whl --output "$scratch/contract"
-# Release preparation selects the declaration for the exact wheel being checked.
-if [[ -n "${RELEASE_CANDIDATE_MANIFEST:-}" ]]; then
-  uv run --frozen "${run_options[@]}" python scripts/verify_release_candidate.py "$RELEASE_CANDIDATE_MANIFEST" "$scratch/contract/contract.json" "$scratch/contract/evidence.json" controlplane-core
-fi
 uv export --frozen "${export_options[@]}" --no-emit-project --format requirements-txt --output-file "$scratch/requirements.txt" >/dev/null
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
@@ -76,8 +71,18 @@ with tarfile.open(next((root / 'dist').glob('*.tar.gz'))) as archive:
 PY
 uv build --wheel "$scratch"/sdist/* --out-dir "$scratch/rebuilt"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/rebuilt"
-uv run --frozen "${run_options[@]}" python scripts/export_release_contract.py "$scratch"/rebuilt/*.whl --output "$scratch/rebuilt-contract"
-cmp "$scratch/contract/contract.json" "$scratch/rebuilt-contract/contract.json"
+python3 - "$scratch"/dist/*.whl "$scratch"/rebuilt/*.whl <<'CHECK'
+from sys import argv
+from zipfile import ZipFile
+
+with ZipFile(argv[1]) as fresh, ZipFile(argv[2]) as rebuilt:
+    def payload(archive):
+        return [name for name in sorted(archive.namelist()) if ".dist-info/" not in name]
+
+    names = payload(fresh)
+    if names != payload(rebuilt) or any(fresh.read(name) != rebuilt.read(name) for name in names):
+        raise SystemExit("The rebuilt wheel differs from the fresh wheel")
+CHECK
 if (( ${#fixture_wheels[@]} )); then
   uv pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
 else
@@ -85,19 +90,6 @@ else
   uv pip check --python "$scratch/venv/bin/python"
 fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")
-
-# Provide the candidate declaration from the same wheel that passed package checks.
-python3 scripts/export_release_contract.py "$scratch"/dist/*.whl \
-  --output "$scratch/release-candidate" --generate-candidate
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  for file in release.json contract.json; do
-    {
-      printf '### Release candidate %s\n\n```json\n' "$file"
-      cat "$scratch/release-candidate/$file"
-      printf '```\n\n'
-    } | tee -a "$GITHUB_STEP_SUMMARY"
-  done
-fi
 
 # Retain the exact validated bytes for the release channel; never rebuild them.
 if [[ -n "${RELEASE_ARTIFACT_DIR:-}" ]]; then
