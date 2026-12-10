@@ -54,17 +54,17 @@
     {
       "declared_git_requirements": [],
       "distribution": "controlplane-db",
-      "version": "0.1.0",
-      "dependency_revision": "v0.1.0",
-      "artifact_revision": "35d3756651957d3ed5b94ea2b55b299cc3156dac",
-      "wheel": "controlplane_db-0.1.0-py3-none-any.whl",
-      "sha256": "76937a8d76262a505fb83eca3d6cebe26db6372a24dca1f22477b196985b7abd",
-      "source_url": "https://github.com/hyperme-sh/controlplane-db/tree/v0.1.0",
+      "version": "0.1.1",
+      "dependency_revision": "v0.1.1",
+      "artifact_revision": "c938450d7fe8d0cb09bbb727ca25e4ff7938584e",
+      "wheel": "controlplane_db-0.1.1-py3-none-any.whl",
+      "sha256": "d00bebf640bd266d5dd210614dd48abf35d3dcad9a7d9bdd0f7fc968286ff93e",
+      "source_url": "https://github.com/hyperme-sh/controlplane-db/tree/v0.1.1",
       "build_command": "uv build --wheel --no-sources <exact clean pinned git archive>",
       "delivery": "local_build_from_exact_clean_git_revision",
       "qualification": "Exact-source development fixture; no publication claimed",
-      "source_archive_sha256": "9a312afe2efb051f49d61710c8906351af6e12ccf3585af2cd6a489c9b90e057",
-      "source_tree": "526fb1b4fe4aa7cfc664a971b80b2d0eab1a0611"
+      "source_archive_sha256": "118f25368b30f455e531c5ad9415fe0a1a27b432cb8ec8030340bf005e21f1e6",
+      "source_tree": "9be011793fcf3b00799ef53f3d34b8f502ea825a"
     },
     {
       "declared_git_requirements": [],

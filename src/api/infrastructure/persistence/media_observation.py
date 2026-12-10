@@ -11,7 +11,7 @@ from api.infrastructure.externals.media_retirement_backend import RETIRED, media
 
 
 def observation_request(object, references):
-    if type(object) is not str or not re.fullmatch(r'media_p_[0-9a-f]{128}_[0-9a-f]{32}', object):
+    if type(object) is not str or not re.fullmatch(r'media_p_[0-9a-f]{192}_[0-9a-f]{32}', object):
         raise ObjectInputError('Invalid observation object')
     if type(references) is not list or len(references) > 8:
         raise ObjectInputError('Invalid observation references')
@@ -33,7 +33,7 @@ async def _registry_snapshot(media, object, requires_location, guard, *, include
     async with store._locked() as cursor:
         row = await media._object(cursor, object)
         owner, phase, command = row['owner_principal'], row['phase'], row['deletion_command']
-        if (type(owner) is not str or not re.fullmatch(r'[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}', owner) or
+        if (type(owner) is not str or not re.fullmatch(r'[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}', owner) or
                 type(phase) is not int or phase not in (0, 1, 2) or
                 (phase == 0 and command is not None) or
                 (phase != 0 and (type(command) is not str or not re.fullmatch('[0-9a-f]{64}', command)))):

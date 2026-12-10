@@ -20,8 +20,8 @@ def b64(raw):
 
 @pytest.fixture
 def grant():
-    point = ec.derive_private_key(7, ec.SECP256R1()).public_key().public_numbers()
-    x, y = point.x.to_bytes(32), point.y.to_bytes(32)
+    point = ec.derive_private_key(7, ec.SECP384R1()).public_key().public_numbers()
+    x, y = point.x.to_bytes(48), point.y.to_bytes(48)
     scope = AllocationScope(str(UUID(int=1)), str(UUID(int=2)),
         "media_p_" + (x + y).hex() + "_" + "a" * 32,
         b64(x) + "." + b64(y), str(UUID(int=3)), "b" * 64, "c" * 64)
@@ -129,9 +129,16 @@ def test_signature_requires_canonical_base64url(grant, signature):
 @pytest.mark.parametrize("field,value", [
     ("issuer", None), ("tenant", "bad"), ("source", str(UUID(int=0))),
     ("policy_digest", "B" * 64), ("ownership_digest", None), ("owner", None), ("owner", "short"),
-    ("owner", "A" * 43 + "." + "A" * 43), ("owner", "A" * 42 + "B." + "A" * 43),
+    ("owner", "A" * 64 + "." + "A" * 64), ("owner", "A" * 42 + "B." + "A" * 43),
     ("object", None), ("object", "media_bad"),
 ])
 def test_expected_configuration_must_be_canonical(grant, field, value):
     scope, _, _, _, verify = grant
     with pytest.raises(AllocationRejected): verify(expected=replace(scope, **{field: value}))
+
+
+def test_p256_owner_and_matching_object_are_refused(grant, legacy_allocation_owner):
+    owner, point_hex = legacy_allocation_owner
+    scope = replace(grant[0], owner=owner, object="media_p_" + point_hex + "_" + "a" * 32)
+    with pytest.raises(AllocationRejected):
+        scope.claims()

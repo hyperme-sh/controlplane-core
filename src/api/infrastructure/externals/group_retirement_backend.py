@@ -17,7 +17,7 @@ RETIRED=ObjectMetadata(0,EMPTY_DIGEST)
 def group_key(tenant,set_id,digest):
     if not isinstance(tenant,UUID) or not tenant.int or type(digest) is not str or not re.fullmatch('[0-9a-f]{64}',digest):
         raise ObjectInputError('Invalid group storage key')
-    if type(set_id) is not str or not re.fullmatch(r'set_p_[a-f0-9]{128}_[a-f0-9]{32}',set_id):
+    if type(set_id) is not str or not re.fullmatch(r'set_p_[a-f0-9]{192}_[a-f0-9]{32}',set_id):
         raise ObjectInputError('Invalid group storage key')
     group=hashlib.sha256(set_id.encode('ascii')).hexdigest()
     return f'tenant-group/v1/{tenant.hex}/{group}/wrap/{digest}'

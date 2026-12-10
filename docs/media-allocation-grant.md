@@ -14,7 +14,7 @@ The JSON envelope contains exactly `keyId`, `claims` and `signature`. Claims are
 exactly version 1 plus `issuer`, `tenant`, `object`, `owner`, `source`,
 `policyDigest`, `ownershipDigest`, `allocation`, `issuedAt` and `expiresAt`.
 Issuer, tenant, protected source and allocation IDs are nonzero canonical UUIDs.
-The owner is a canonical valid SEA P-256 public key; the `media_p_...` object must
+The owner is a canonical valid SEA P-384 public key; the `media_p_...` object must
 embed that same principal. Both digests are lowercase SHA-256 hex. The ownership
 digest refers to the independently verified canonical signed ownership record;
 the policy digest refers to the configured trusted policy, never browser policy.

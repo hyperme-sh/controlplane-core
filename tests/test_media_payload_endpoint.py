@@ -9,8 +9,8 @@ from api.domain.media_allocation_grant import AllocationRejected
 from api.domain.tenant_records import RecordConflict
 from api.domain.tenant_objects import ObjectInputError,ObjectUnavailable
 
-OWNER='a'*43+'.'+'b'*43
-OBJECT='media_p_'+'a'*128+'_'+'b'*32
+OWNER='a'*64+'.'+'b'*64
+OBJECT='media_p_'+'a'*192+'_'+'b'*32
 DIGEST='c'*64
 PATH=f'/storage/media/payloads/{OBJECT}/ciphertext/{DIGEST}'
 HEADERS={'content-type':'application/octet-stream','x-media-owner':OWNER}

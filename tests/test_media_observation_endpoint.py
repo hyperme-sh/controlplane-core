@@ -15,7 +15,7 @@ async def test_bounded_observation_request_and_exact_failures(monkeypatch):
     app=FastAPI();app.include_router(endpoint.router)
     media=SimpleNamespace();app.dependency_overrides[endpoint.media_objects_service]=lambda:media
     observe=AsyncMock(return_value={'phase':2});monkeypatch.setattr(endpoint,'observe_media',observe)
-    body={'object':'media_p_'+'a'*128+'_'+'b'*32,'references':[]}
+    body={'object':'media_p_'+'a'*192+'_'+'b'*32,'references':[]}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://unit') as client:
         result=await client.post('/storage/media/observe',json=body)
         assert result.status_code==200 and result.json()=={'phase':2}

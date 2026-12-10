@@ -12,7 +12,7 @@ from api.infrastructure.externals.group_retirement_backend import AzureGroupObje
 
 DATA=b'x'*33
 DIGEST=hashlib.sha256(DATA).hexdigest()
-SET='set_p_'+'a'*128+'_'+'b'*32
+SET='set_p_'+'a'*192+'_'+'b'*32
 KEY=group_key(UUID(int=1),SET,DIGEST)
 
 

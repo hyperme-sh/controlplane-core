@@ -389,12 +389,11 @@ The older permission-based storage routes keep their existing contract.
 
 ## Tenant storage process
 
-The runtime image also carries `/opt/storage-schema`, selected from the exact
-qualified controlplane-db source archive recorded in
-`tests_artifacts/storage-schema/manifest.json`. Context preparation verifies the
-archive digest and copies only the three storage-owner bundle files. It refuses
-links, duplicate members, missing files and oversized content. Historical
-migrations and the rest of the source archive never enter the runtime image.
+The runtime image carries `/opt/storage-schema` from the controlplane-db
+version declared in `pyproject.toml`. Context preparation fetches its tag,
+verifies the commit against the normal package lock, and copies the
+storage migrations. It rejects links, duplicate or missing members, and
+oversized content.
 
 Deployment runs `/opt/storage/bin/python -I /opt/storage-schema/migrate.py`
 with `--database-url-file`, `--schema` and `--runtime-role` using the distinct

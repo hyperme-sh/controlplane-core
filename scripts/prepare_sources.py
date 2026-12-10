@@ -10,7 +10,7 @@ import tarfile
 import urllib.parse
 import urllib.request
 
-HOSTS = {'www.python.org', 'files.pythonhosted.org', 'codeload.github.com', 'vault.centos.org', 'www.openldap.org', 'github.com', 'quay.io'}
+HOSTS = {'www.python.org', 'files.pythonhosted.org', 'codeload.github.com', 'vault.centos.org', 'www.openldap.org', 'kerberos.org', 'github.com', 'quay.io'}
 REDIRECT_HOSTS = {'www.python.org', 'release-assets.githubusercontent.com', 'cdn01.quay.io'}
 QUAY_LAYER_PATH = '/quayio-production-s3/sha256/0e/0ed130695b570a3871c0dc35e45a7f4307541729e71c9796279b66eefa34c6db'
 

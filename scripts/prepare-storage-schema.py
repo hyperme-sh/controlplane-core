@@ -1,37 +1,68 @@
-"""Copy only the storage owner's files from a digest-verified source archive."""
+"""Prepare the storage migrations from the DB owner's published version tag."""
 import hashlib
 import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tarfile
+import tempfile
+import tomllib
 
 
 FILES = frozenset({'001_storage.sql', 'migrate.py', 'README.md', '002_media_objects.sql', 'media_migrate.py', 'MEDIA.md', '003_media_locations.sql', 'media_location_migrate.py', '004_group_objects.sql', 'group_migrate.py', 'GROUPS.md', '005_group_locations.sql', 'group_location_migrate.py', '006_stream_sessions.sql', 'stream_migrate.py', 'STREAMING.md'})
+# This source distribution also carries the wire-budget migration, owned by
+# another consumer. Its files are deliberately excluded from the Core image.
+OTHER_OWNER_FILES = {'007_wire_budget.sql', 'WIRE.md', 'wire_migrate.py'}
 MAX_ARCHIVE = 16 * 1024 * 1024
 MAX_FILE = 128 * 1024
 
 
+DB_REPOSITORY = 'https://github.com/hyperme-sh/controlplane-db.git'
+
+
+def tagged_archive(tag, directory):
+    """Fetch the tag namespace explicitly. A branch with the same name is ineligible."""
+    ref = f'refs/tags/{tag}'
+    objects = directory / 'source.git'
+    subprocess.run(['git', 'init', '--quiet', '--bare', str(objects)], check=True)
+    git = ['git', '-C', str(objects)]
+    subprocess.run(git + ['-c', 'fetch.fsckObjects=true', 'fetch', '--quiet', '--no-tags',
+                          '--depth=1', DB_REPOSITORY, f'{ref}:{ref}'], check=True)
+    commit = subprocess.check_output(git + ['rev-parse', '--verify', ref + '^{commit}'], text=True).strip()
+    archive = directory / 'storage.tar.gz'
+    subprocess.run(git + ['archive', '--format=tar.gz', f'--output={archive}', commit, 'storage-schema'], check=True)
+    if archive.stat().st_size > MAX_ARCHIVE:
+        raise ValueError('Invalid storage schema archive size')
+    return commit, archive.read_bytes()
+
+
+def db_dependency(project):
+    requirements = tomllib.loads((project / 'pyproject.toml').read_text())['project']['dependencies']
+    prefix = f'controlplane-db @ git+{DB_REPOSITORY}@'
+    tags = [requirement[len(prefix):] for requirement in requirements if requirement.startswith(prefix)]
+    if len(tags) != 1 or not re.fullmatch(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', tags[0]):
+        raise ValueError('Invalid storage schema version tag')
+    lock = tomllib.loads((project / 'uv.lock').read_text())
+    packages = [pkg for pkg in lock['package'] if pkg['name'] == 'controlplane-db']
+    if len(packages) != 1 or packages[0]['version'] != tags[0][1:]:
+        raise ValueError('DB version differs from the package lock')
+    source, _, commit = packages[0]['source'].get('git', '').partition('#')
+    if source != f'{DB_REPOSITORY}?rev={tags[0]}' or not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('DB source differs from the package lock')
+    return tags[0], commit
+
+
 def prepare(directory, output):
     directory, output = Path(directory), Path(output)
-    record = json.loads((directory / 'manifest.json').read_text())
-    if (not isinstance(record, dict)
-            or set(record) != {'repository', 'revision', 'sha256', 'archive', 'qualification_run'}
-            or not all(isinstance(value, str) for value in record.values())
-            or record.get('repository') != 'hyperme-sh/controlplane-db'
-            or not re.fullmatch('[0-9a-f]{40}', record.get('revision', ''))
-            or not re.fullmatch('[0-9a-f]{64}', record.get('sha256', ''))
-            or not re.fullmatch(r'controlplane_db-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz', record.get('archive', ''))
-            or not re.fullmatch(r'https://github.com/hyperme-sh/controlplane-db/actions/runs/[0-9]+',
-                                record.get('qualification_run', ''))):
-        raise ValueError('Invalid storage schema source manifest')
-    archive = directory / record['archive']
-    if archive.is_symlink() or archive.stat().st_size > MAX_ARCHIVE:
-        raise ValueError('Invalid storage schema source archive')
-    data = archive.read_bytes()  # NOSONAR: operator/CI tooling; paths are the caller's own arguments
-    if hashlib.sha256(data).hexdigest() != record['sha256']:
-        raise ValueError('Storage schema source digest differs')
-    prefix = record['archive'][:-7] + '/storage-schema/'
+    tag, locked_commit = db_dependency(directory)
+    with tempfile.TemporaryDirectory() as work:
+        commit, data = tagged_archive(tag, Path(work))
+    if commit != locked_commit:
+        raise ValueError('DB tag differs from the package lock')
+    record = {'repository': 'hyperme-sh/controlplane-db', 'tag': tag, 'revision': commit,
+              'sha256': hashlib.sha256(data).hexdigest()}
+    prefix = 'storage-schema/'
     selected = {}
     expanded = 0
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as source:
@@ -42,6 +73,8 @@ def prepare(directory, output):
             if not member.name.startswith(prefix):
                 continue
             name = member.name[len(prefix):]
+            if name in OTHER_OWNER_FILES:
+                continue
             if not name and member.isdir():
                 continue
             if (name not in FILES or name in selected or not member.isfile()

@@ -12,8 +12,8 @@ from api.domain.tenant_records import RecordConflict
 from api.infrastructure.persistence.group_object_postgres import PostgresGroupObjects
 from api.infrastructure.externals.group_retirement_backend import RETIRED
 
-TENANT=str(UUID(int=1));ISSUER=str(UUID(int=2));OWNER='a'*43+'.'+'b'*43
-OBJECT='set_p_'+'a'*128+'_'+'b'*32
+TENANT=str(UUID(int=1));ISSUER=str(UUID(int=2));OWNER='a'*64+'.'+'b'*64
+OBJECT='set_p_'+'a'*192+'_'+'b'*32
 DATA=b'x'*33;DIGEST=hashlib.sha256(DATA).hexdigest()
 
 

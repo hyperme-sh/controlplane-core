@@ -33,7 +33,7 @@ if (( ${#fixture_wheels[@]} == 0 )); then uv lock --check; fi
 sync_environment() {
   uv sync --frozen --python 3.13 "${sync_options[@]}"
   if (( ${#fixture_wheels[@]} )); then
-    uv pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
+    uv --no-config pip install --python .venv/bin/python --no-deps --no-build --reinstall "${fixture_wheels[@]}"
   fi
 }
 pytest_options=()
@@ -46,19 +46,21 @@ fi
 sync_environment
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-python3 scripts/prepare-storage-schema.py tests_artifacts/storage-schema "$scratch/storage-schema"
 uv run --frozen "${run_options[@]}" pytest "${pytest_options[@]}" --junitxml="$scratch/source.xml"
 uv build --out-dir "$scratch/dist"
 uv run --frozen "${run_options[@]}" python scripts/verify_wheel.py "$scratch/dist"
 uv run --frozen "${run_options[@]}" pytest -q tests_tools
+python3 scripts/prepare-storage-schema.py . "$scratch/storage-schema"
 uv export --frozen "${export_options[@]}" --no-emit-project --format requirements-txt --output-file "$scratch/requirements.txt" >/dev/null
 uv venv --python 3.13 "$scratch/venv"
 uv pip sync --python "$scratch/venv/bin/python" "$scratch/requirements.txt"
 if (( ${#fixture_wheels[@]} )); then
-  uv pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps "${fixture_wheels[@]}" "$scratch"/dist/*.whl
 else
+sed -n '/^controlplane-db @ git+/p' "$scratch/requirements.txt" > "$scratch/db-override.txt"
+test -s "$scratch/db-override.txt"
 uv pip uninstall --python "$scratch/venv/bin/python" controlplane-api controlplane-tenancy controlplane-identity controlplane-db controlplane-events
-uv pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" "$scratch"/dist/*.whl
+uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --overrides "$scratch/db-override.txt" "$scratch"/dist/*.whl
 fi
 cp -R tests "$scratch/"
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/wheel.xml")
@@ -84,9 +86,9 @@ with ZipFile(argv[1]) as fresh, ZipFile(argv[2]) as rebuilt:
         raise SystemExit("The rebuilt wheel differs from the fresh wheel")
 CHECK
 if (( ${#fixture_wheels[@]} )); then
-  uv pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --no-deps --reinstall "$scratch"/rebuilt/*.whl
 else
-  uv pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --reinstall "$scratch"/rebuilt/*.whl
+  uv --no-config pip install --python "$scratch/venv/bin/python" --constraint "$scratch/requirements.txt" --overrides "$scratch/db-override.txt" --reinstall "$scratch"/rebuilt/*.whl
   uv pip check --python "$scratch/venv/bin/python"
 fi
 (cd "$scratch" && "$scratch/venv/bin/python" -I -m pytest -c /dev/null --rootdir="$scratch" tests "${pytest_options[@]}" --junitxml="$scratch/sdist.xml")
