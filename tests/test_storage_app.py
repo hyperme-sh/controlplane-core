@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException, Request
 from api import storage_app as runtime
+from api.infrastructure.security import storage_session as sessions
 
 
 def request(path='/api/v1/storage/objects/'+'a'*64, headers=None, method='GET'):
@@ -25,10 +26,8 @@ def db(monkeypatch):
     monkeypatch.setattr(runtime, 'set_current_tenant_id_guc', guc)
     tenant = uuid4()
     verify = Mock(return_value=tenant)
-    monkeypatch.setattr(runtime, 'storage_session', verify)
-    admin = AsyncMock(return_value=SimpleNamespace(tenant=tenant))
-    monkeypatch.setattr(runtime, 'storage_admin', admin)
-    return SimpleNamespace(session=session,maker=maker,reset=reset,guc=guc,tenant=tenant,verify=verify,admin=admin)
+    monkeypatch.setattr(sessions, 'storage_session', verify)
+    return SimpleNamespace(session=session,maker=maker,reset=reset,guc=guc,tenant=tenant,verify=verify)
 
 
 @pytest.mark.parametrize('method,operation',[('GET','read'),('HEAD','read'),('PUT','write'),('DELETE','delete')])
@@ -67,25 +66,45 @@ async def test_mismatched_or_duplicate_tenant_header_is_denied(db):
     db.reset.assert_called_once_with('token')
 
 
-@pytest.mark.parametrize('path',['/api/v1/storage/tenant','/api/v1/storage/tenant/configure'])
+@pytest.mark.parametrize("method,path", [
+    ("GET", "/api/v1/storage/objects/" + "a" * 64),
+    ("GET", "/api/v1/storage/records/cache/feed"),
+    ("POST", "/api/v1/storage/replays/cache/nonce"),
+])
 @pytest.mark.asyncio
-async def test_configuration_uses_current_owner_tenant(db,path):
-    flow=runtime.request_database(request(path))
-    await anext(flow)
-    db.admin.assert_awaited_once()
-    db.verify.assert_not_called()
-    db.guc.assert_awaited_once_with(db.session,db.tenant)
-    with pytest.raises(ValueError): await flow.athrow(ValueError('unit'))
-    db.session.rollback.assert_awaited_once()
-    db.session.commit.assert_not_awaited()
-    db.reset.assert_called_once_with('token')
+async def test_provider_routes_enforce_tenant_without_database(db, method, path, monkeypatch):
+    import httpx
+    from api.interfaces.api_controllers import tenant_objects_endpoint as endpoint
+    lookup = AsyncMock(return_value=None)
+    monkeypatch.setattr(endpoint, "get_storage_settings_repository", lambda: SimpleNamespace(get_active_for_tenant=lookup))
+    headers = {"Authorization": "Bearer unit", "X-Tenant-ID": str(uuid4())}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=runtime.app), base_url="http://unit") as client:
+        response = await client.request(method, path, headers=headers)
+        assert response.status_code == 403
+        lookup.assert_not_awaited()
+        headers["X-Tenant-ID"] = str(db.tenant)
+        unavailable = await client.request(method, path, headers=headers)
+        assert unavailable.status_code == 503
+    lookup.assert_awaited_once_with(db.tenant)
+    db.maker.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_revoked_owner_never_opens_database(db):
-    db.admin.side_effect=HTTPException(403,'Denied')
-    with pytest.raises(HTTPException): await anext(runtime.request_database(request('/api/v1/storage/tenant')))
-    db.maker.assert_not_called()
+    import httpx
+    from api.interfaces.api_controllers import tenant_storage_admin_endpoint as endpoint
+
+    async def revoked():
+        raise HTTPException(403, "Denied")
+
+    runtime.app.dependency_overrides[endpoint.storage_admin] = revoked
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=runtime.app), base_url="http://unit") as client:
+            response = await client.get("/api/v1/storage/tenant")
+        assert response.status_code == 403
+        db.maker.assert_not_called()
+    finally:
+        runtime.app.dependency_overrides.pop(endpoint.storage_admin)
 
 
 @pytest.mark.asyncio
@@ -114,13 +133,13 @@ def test_only_storage_and_health_routes_are_exposed():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('failure,status',[('commit',500),('missing',404),('ok',204)])
-async def test_admin_commits_before_success_and_maps_missing_storage(db,failure,status):
+@pytest.mark.parametrize('failure,status',[('plane',503),('missing',404),('ok',204)])
+async def test_admin_uses_plane_without_local_transaction(db,failure,status):
     import httpx
     from api.interfaces.api_controllers import tenant_storage_admin_endpoint as endpoint
     from controlplane_api.exceptions import NotFoundException
     service=SimpleNamespace(reset_storage=AsyncMock())
-    if failure=='commit': db.session.commit.side_effect=RuntimeError('commit rejected')
+    if failure=='plane': service.reset_storage.side_effect=HTTPException(503, 'Unavailable')
     if failure=='missing': service.reset_storage.side_effect=NotFoundException('Storage','private tenant details')
     runtime.app.dependency_overrides[endpoint.storage_admin]=lambda:SimpleNamespace(tenant=db.tenant,subject=str(uuid4()))
     runtime.app.dependency_overrides[endpoint.get_storage_settings_service]=lambda:service
@@ -128,8 +147,8 @@ async def test_admin_commits_before_success_and_maps_missing_storage(db,failure,
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=runtime.app,raise_app_exceptions=False),base_url='http://unit') as client:
             response=await client.patch('/api/v1/storage/tenant/'+str(uuid4())+'/reset')
         assert response.status_code==status
-        if failure!='ok': db.session.rollback.assert_awaited_once()
-        else: db.session.commit.assert_awaited_once()
+        db.maker.assert_not_called()
+        service.reset_storage.assert_awaited_once()
         if failure=='missing': assert response.json()=={'detail':'Storage not found'}
     finally:
         runtime.app.dependency_overrides.clear()

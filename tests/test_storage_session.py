@@ -57,7 +57,7 @@ async def test_backend_scope_comes_only_from_token_and_requires_private_bucket(t
     factory = Mock(return_value=client)
     monkeypatch.setattr(endpoint.boto3, "client", factory)
     request = Request({"type": "http", "method": "GET", "path": "/", "query_string": b"tenant_id=attacker",
-        "headers": [(b"authorization", ("Bearer " + mint()).encode()), (b"x-tenant-id", b"attacker")]})
+        "headers": [(b"authorization", ("Bearer " + mint()).encode()), (b"x-tenant-id", str(tenant).encode())]})
     source = endpoint.object_store(request)
     store = await anext(source)
     assert store.tenant == tenant
