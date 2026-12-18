@@ -14,8 +14,7 @@ from api.infrastructure.persistence.db_session import (
     configure_session_maker, get_session_maker, reset_db_session, set_db_session,
 )
 from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
-from api.infrastructure.security.storage_admin import storage_admin
-from api.infrastructure.security.storage_session import storage_session, request_operation
+from api.infrastructure.security.storage_session import request_tenant
 from api.interfaces.api_controllers.tenant_objects_endpoint import router as objects
 from api.interfaces.api_controllers.tenant_storage_admin_endpoint import router as administration
 from api.interfaces.api_controllers.tenant_records_endpoint import router as records
@@ -43,19 +42,7 @@ async def startup(app: FastAPI):
 
 
 async def request_database(request: Request):
-    # Authenticate before opening a database session. Neither Host nor a query
-    # parameter may select the RLS tenant for these routes.
-    if request.url.path == '/api/v1/storage/tenant' or request.url.path.startswith('/api/v1/storage/tenant/'):
-        tenant = (await storage_admin(request)).tenant
-    else:
-        auth = request.headers.get('authorization', '')
-        if len(request.headers.getlist('authorization')) != 1 or not auth.startswith('Bearer ') or auth.count(' ') != 1:
-            raise HTTPException(401, 'Storage authentication required')
-        operation = request_operation(request.method, request.url.path)
-        tenant = storage_session(auth[7:], operation)
-        supplied = request.headers.getlist('x-tenant-id')
-        if supplied and supplied != [str(tenant)]:
-            raise HTTPException(403, 'Storage tenant mismatch')
+    tenant = request_tenant(request)
     async with get_session_maker()() as session:
         token = set_db_session(session)
         try:
@@ -71,10 +58,10 @@ async def request_database(request: Request):
 
 app = FastAPI(title='Spanopticon tenant storage', lifespan=startup, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(version_router)
-app.include_router(objects, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
-app.include_router(administration, prefix='/api/v1', dependencies=[Depends(request_database, scope='function')])
-app.include_router(records, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
-app.include_router(replays, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
+app.include_router(objects, prefix='/api/v1')
+app.include_router(administration, prefix='/api/v1')
+app.include_router(records, prefix='/api/v1')
+app.include_router(replays, prefix='/api/v1')
 app.include_router(allocations, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
 app.include_router(group_allocations, prefix='/api/v1', dependencies=[Depends(group_allocation_capacity, scope='request'), Depends(request_database, scope='request')])
 app.include_router(retirement, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])

@@ -3,7 +3,7 @@ import time
 import re
 from uuid import UUID
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from api.infrastructure.security.api_key_exchange_jwt import try_decode_api_key_session_jwt
 from api.domain.storage_scope import storage_tenant
 
@@ -90,3 +90,15 @@ def storage_session(token: str, operation: str, now: int | None = None) -> UUID:
         return tenant
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=401, detail="Invalid storage authentication") from exc
+
+
+def request_tenant(request: Request) -> UUID:
+    auth = request.headers.get('authorization', '')
+    if len(request.headers.getlist('authorization')) != 1 or not auth.startswith('Bearer ') or auth.count(' ') != 1:
+        raise HTTPException(401, 'Storage authentication required')
+    operation = request_operation(request.method, request.url.path)
+    tenant = storage_session(auth[7:], operation)
+    supplied = request.headers.getlist('x-tenant-id')
+    if supplied and supplied != [str(tenant)]:
+        raise HTTPException(403, 'Storage tenant mismatch')
+    return tenant

@@ -104,6 +104,10 @@ provide the expected tenant and network independently and use the dedicated
 or `PLANE_SERVICE_URL`. The file must belong to the process user with mode 0400
 or 0600. Provider credentials never appear in command arguments or output.
 
+Provider administration, experiment configuration, object, record and replay
+requests use Plane for provider settings without opening a local database
+session. Media and group operations still require the Storage pool at startup.
+
 Plane requires an active tenant and owns the transaction. The runtime uses
 `PLANE_STORAGE_READ_TOKEN` for active credentials and `PLANE_STORAGE_ADMIN_TOKEN`
 for masked lists, changes and resets. Supply distinct credentials for each role.
