@@ -165,36 +165,14 @@ def test_binding_reads_bounded_private_key_and_rejects_other_key_types(tmp_path,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failed", [False, True])
-async def test_worker_scopes_provider_and_resets_database_context(monkeypatch, failed):
-    from contextlib import asynccontextmanager
-    from unittest.mock import AsyncMock, Mock
+async def test_publisher_scopes_and_closes_provider(scoped_provider, monkeypatch, failed):
     from api import experiment_publisher as worker
-    session = Mock(commit=AsyncMock(), rollback=AsyncMock())
-    @asynccontextmanager
-    async def maker():
-        yield session
-    backend, key, publisher = await setup()
-    @asynccontextmanager
-    async def provider(tenant):
-        assert tenant == TENANT
-        yield worker.AzureTenantObjects(object())
-    set_context, reset_context = Mock(return_value="context"), Mock()
-    scope = AsyncMock()
-    monkeypatch.setattr(worker, "set_db_session", set_context)
-    monkeypatch.setattr(worker, "reset_db_session", reset_context)
-    monkeypatch.setattr(worker, "set_current_tenant_id_guc", scope)
-    monkeypatch.setattr(worker, "tenant_backend", provider)
+    backend, key, _ = await setup()
+    scoped_provider(worker, TENANT, worker.AzureTenantObjects(object()))
     monkeypatch.setattr(worker, "AzureTenantRecords", lambda _: backend)
     if failed:
         backend.conflict = True
         with pytest.raises(RecordConflict):
-            await worker.tick(maker, TENANT, "s3r.ch", key, 1000)
-        session.rollback.assert_awaited_once()
-        session.commit.assert_not_awaited()
+            await worker.tick(TENANT, "s3r.ch", key, 1000)
     else:
-        assert await worker.tick(maker, TENANT, "s3r.ch", key, 1000)
-        session.commit.assert_awaited_once()
-        session.rollback.assert_not_awaited()
-    set_context.assert_called_once_with(session)
-    scope.assert_awaited_once_with(session, TENANT)
-    reset_context.assert_called_once_with("context")
+        assert await worker.tick(TENANT, "s3r.ch", key, 1000)

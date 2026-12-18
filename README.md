@@ -488,8 +488,10 @@ The dedicated `python -m api.experiment_publisher` process reads
 `EXPERIMENT_TENANT_ID`, `EXPERIMENT_AUDIENCE` and a private PKCS8 Ed25519 PEM file at
 `EXPERIMENT_SIGNING_KEY_FILE`. Provision a different signing key per tenant and
 application; consumers pin that binding's public key. No HTTP caller supplies a
-key, policy or signing callback. The process uses the existing database tenant
-scope and private provider selection, checks every 30 seconds with a 30-second
+key, policy or signing callback. The publisher, guardrail and retention workers use
+`PLANE_STORAGE_READ_TOKEN` over HTTPS to resolve the private provider for their
+configured tenant on every pass. They do not open database sessions. The
+publisher checks every 30 seconds with a 30-second
 attempt deadline, and emits static failures without provider diagnostics.
 
 A private `tenant-experiment-publications/v1` record allocates monotonic publication
