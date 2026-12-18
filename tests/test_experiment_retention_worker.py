@@ -1,5 +1,4 @@
-"""SDK pagination and worker transaction contracts; no provider connections."""
-from contextlib import asynccontextmanager
+"""SDK pagination and worker provider contracts; no provider connections."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID
@@ -43,38 +42,19 @@ async def test_s3_listing_requires_a_continuation_for_truncated_results():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("failed", [False, True])
-async def test_worker_commits_or_rolls_back_and_always_resets_tenant_context(monkeypatch, failed):
+async def test_retention_scopes_and_closes_provider(scoped_provider, monkeypatch, failed):
     tenant = UUID("12345678-1234-4234-8234-123456789abc")
-    session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
-    @asynccontextmanager
-    async def maker():
-        yield session
-    @asynccontextmanager
-    async def provider(selected):
-        assert selected == tenant
-        yield "objects"
-    set_context, reset = Mock(return_value="context"), Mock()
-    guc = AsyncMock()
+    scoped_provider(worker, tenant, "objects")
     sweep = AsyncMock(return_value={"scanned": 1, "removed": 1, "more": False})
     if failed:
         sweep.side_effect = RuntimeError("provider private value")
-    monkeypatch.setattr(worker, "set_db_session", set_context)
-    monkeypatch.setattr(worker, "reset_db_session", reset)
-    monkeypatch.setattr(worker, "set_current_tenant_id_guc", guc)
-    monkeypatch.setattr(worker, "tenant_backend", provider)
     monkeypatch.setattr(worker, "listing", lambda _: ("records", "page"))
     monkeypatch.setattr(worker, "sweep_page", sweep)
     if failed:
         with pytest.raises(RuntimeError):
-            await worker.tick(maker, tenant, "hypermesh", 1000)
-        session.rollback.assert_awaited_once()
-        session.commit.assert_not_awaited()
+            await worker.tick(tenant, "hypermesh", 1000)
     else:
-        assert (await worker.tick(maker, tenant, "hypermesh", 1000))["removed"] == 1
-        session.commit.assert_awaited_once()
-        session.rollback.assert_not_awaited()
-    guc.assert_awaited_once_with(session, tenant)
-    reset.assert_called_once_with("context")
+        assert (await worker.tick(tenant, "hypermesh", 1000))["removed"] == 1
 
 
 @pytest.mark.asyncio
