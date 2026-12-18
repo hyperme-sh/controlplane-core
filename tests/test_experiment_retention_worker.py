@@ -1,4 +1,4 @@
-"""SDK pagination and worker transaction contracts; no provider connections."""
+"""SDK pagination and worker provider contracts; no provider connections."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID
@@ -45,6 +45,9 @@ async def test_s3_listing_requires_a_continuation_for_truncated_results():
 async def test_retention_scopes_and_closes_provider(scoped_provider, monkeypatch, failed):
     tenant = UUID("12345678-1234-4234-8234-123456789abc")
     scoped_provider(worker, tenant, "objects")
+    sweep = AsyncMock(return_value={"scanned": 1, "removed": 1, "more": False})
+    if failed:
+        sweep.side_effect = RuntimeError("provider private value")
     monkeypatch.setattr(worker, "listing", lambda _: ("records", "page"))
     monkeypatch.setattr(worker, "sweep_page", sweep)
     if failed:

@@ -28,6 +28,9 @@ def test_query_credential_file_must_be_private_regular_and_owned(tmp_path):
 async def test_controller_worker_scopes_and_closes_provider(scoped_provider, monkeypatch, failed):
     tenant = UUID("12345678-1234-4234-8234-123456789abc")
     scoped_provider(worker, tenant, "objects")
+    disable = AsyncMock(return_value=("signup",))
+    if failed:
+        disable.side_effect = ValueError("query unavailable")
     monkeypatch.setattr(worker, "listing", lambda _: ("records", "page"))
     monkeypatch.setattr(worker, "disable_regressed", disable)
     if failed:
