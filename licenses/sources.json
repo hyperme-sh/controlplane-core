@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "CPython 3.13 Linux amd64 Core storage image: certifi, jwcrypto, orjson and psycopg source/replacement preparation; CPython base source/legal pairing",
+  "scope": "CPython 3.13 Linux amd64 Core storage image: certifi, jwcrypto, meteorjson and psycopg source/replacement preparation; CPython base source/legal pairing",
   "publication_cleared": false,
   "remaining": [
     "Full native bit-identical rebuild not claimed",
@@ -38,10 +38,10 @@
       ]
     },
     {
-      "name": "orjson",
+      "name": "meteorjson",
       "version": "3.13.0",
       "sources": [
-        "orjson-3.13.0.tar.gz"
+        "meteorjson-3.13.0.tar.gz"
       ]
     }
   ],
@@ -86,10 +86,10 @@
       "basis": "exact PyPI source release"
     },
     {
-      "filename": "orjson-3.13.0.tar.gz",
-      "url": "https://files.pythonhosted.org/packages/f2/72/380b97dc45bd162d23afe5194721ef678d9eac7cfaa549fe2873f7f0a518/orjson-3.13.0.tar.gz",
-      "sha256": "d1de5eb04485110c5da4c657e49168995d55e076b1ce60f1a042e254f4186c4f",
-      "size": 2732604,
+      "filename": "meteorjson-3.13.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/6b/5f/a1672c32245cba237bbd77c2fafbb07ca50fd5330c1268c694259ddbc947/meteorjson-3.13.0.tar.gz",
+      "sha256": "0e88f4df859e88580cda521e9c84a22260f35cddd94fe9be91b2938e6ba35cdd",
+      "size": 3422034,
       "basis": "exact PyPI source release"
     },
     {

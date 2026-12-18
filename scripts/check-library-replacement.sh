@@ -10,7 +10,7 @@ container=$(docker create "$image")
 site=$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --entrypoint /opt/storage/bin/python "$image" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
 mounts=()
-for package in certifi jwcrypto psycopg orjson psycopg_binary psycopg_binary.libs; do
+for package in certifi jwcrypto psycopg meteorjson psycopg_binary psycopg_binary.libs; do
   docker cp "$container:$site/$package" "$scratch/$package"
   mounts+=(--mount "type=bind,src=$scratch/$package,dst=$site/$package,readonly")
 done
@@ -22,7 +22,7 @@ from pathlib import Path
 import sys
 root = Path(sys.argv[1])
 # Added unused trailing bytes preserve ABI while demonstrating replaced bytes load.
-for package, pattern in [('orjson', '*.so'), ('psycopg_binary', '*.so'), ('psycopg_binary.libs', 'libpq-*.so.*')]:
+for package, pattern in [('meteorjson', '*.so'), ('psycopg_binary', '*.so'), ('psycopg_binary.libs', 'libpq-*.so.*')]:
     libraries = list((root / package).glob(pattern))
     if not libraries:
         raise ValueError('Missing replacement library: ' + package)
@@ -33,4 +33,4 @@ PY
 chmod -R a+rX "$scratch"
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   "${mounts[@]}" --entrypoint /opt/storage/bin/python "$image" -I -c \
-  'import certifi, jwcrypto, orjson, psycopg; assert all(p.replacement_contract_marker for p in (certifi,jwcrypto,psycopg)); assert orjson.loads(orjson.dumps({"modified": True})) == {"modified": True}; assert psycopg.pq.__impl__ == "binary"; assert psycopg.pq.version() >= 180000; print("Modified Python packages and ABI-compatible native extensions/libraries loaded")'
+  'import certifi, jwcrypto, meteorjson, psycopg; assert all(p.replacement_contract_marker for p in (certifi,jwcrypto,psycopg)); assert meteorjson.loads(meteorjson.dumps({"modified": True})) == {"modified": True}; assert psycopg.pq.__impl__ == "binary"; assert psycopg.pq.version() >= 180000; print("Modified Python packages and ABI-compatible native extensions/libraries loaded")'
