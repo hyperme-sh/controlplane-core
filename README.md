@@ -718,11 +718,12 @@ LICENSE/NOTICE and dependency legal texts remain in the image. Source-bundle
 records describe earlier builds only; no separate source container is introduced.
 
 The inactive streaming wire-budget consumer (`api.streaming.wire.WireBudget`)
-uses the DB owner's explicit `wire_migrate.py` schema. Its trusted controller
+uses Plane over HTTPS via `HYPERMESH_PLANE_URL` or `PLANE_SERVICE_URL` with a dedicated
+`PLANE_STORAGE_WIRE_TOKEN`. Its trusted controller
 reserves and claims one allowance before installing a packet limit, and checks
 current policy/expiry before renewing a short kernel gate. It exposes no browser
 endpoint, provisions nothing and never refunds ambiguous or unused allowances.
-TURN and MediaMTX must use one authoritative tenant database across all regions.
+TURN and MediaMTX must use the same Plane wire ledger across all regions.
 This consumer does not itself police packets; Infra owns the separate namespace
 packet-limit controller. Direct P2P traffic and disabled company seeding do not
 use this path. Existing native room authority checks remain mandatory.
