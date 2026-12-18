@@ -38,8 +38,7 @@ sync_environment() {
 }
 pytest_options=()
 if (( contract_only )); then
-  pytest_options+=(--ignore=tests/test_oidc_platform_subject.py
-    --ignore=tests/test_storage_provider_database.py)
+  pytest_options+=(--ignore=tests/test_oidc_platform_subject.py)
 else
   : "${TEST_DATABASE_URL:?Disposable PostgreSQL is required}"
 fi

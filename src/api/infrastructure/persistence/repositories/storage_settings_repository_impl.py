@@ -1,159 +1,58 @@
-from __future__ import annotations
+"""Provider settings are stored and audited atomically by Plane."""
+from uuid import UUID
 
-import uuid
-from typing import Optional
-
-from sqlalchemy import select, update
-
-from api.common.audit_logs_repository import AuditLogRepository
-from api.common.base_repository import BaseRepository
-from controlplane_api.utils import get_logger
-from controlplane_api.dtos.audit import AuditLogDto
-from api.domain.dtos.storage_settings_dto import (
-    AvailableStorageProviderDto,
-    StorageSettingsDto,
-)
-from api.domain.entities.storage_settings import StorageProvider, StorageSettings
+from api.domain.dtos.storage_settings_dto import AvailableStorageProviderDto
+from api.domain.entities.storage_settings import StorageSettings
 from api.domain.storage_scope import storage_tenant
-from controlplane_db.models import Tenant
-from api.domain.serialization import serialize_storage_settings
-
-logger = get_logger(__name__)
+from api.storage.plane import providers
 
 
-def _row_to_available_dto(row: StorageSettings) -> AvailableStorageProviderDto:
-    d = serialize_storage_settings(row)
-    return AvailableStorageProviderDto(
-        id=d["id"],
-        provider=d["provider"],  # type: ignore[arg-type]
-        is_enabled=d["is_enabled"],
-        region=d["region"] or "",
-        aws_access_key=d.get("aws_access_key"),
-        aws_secret_key=d.get("aws_secret_key"),
-        aws_bucket_name=d.get("aws_bucket_name"),
-        azure_connection_string=d.get("azure_connection_string"),
-        azure_container_name=d.get("azure_container_name"),
-        updated_by_user_id=d.get("updated_by_user_id"),
-        created_at=d["created_at"] or "",
-        updated_at=d["updated_at"] or "",
-        tenant_id=d.get("tenant_id"),
-    )
-
-
-class StorageSettingsRepository(BaseRepository[StorageSettings], AuditLogRepository):
-    def __init__(self) -> None:
-        super().__init__(StorageSettings)
-
-    async def disable_all_active_storages(self, tenant_id: uuid.UUID) -> None:
+class StorageSettingsRepository:
+    async def configure_storage(self, setting, tenant_id=None):
         tenant = storage_tenant(tenant_id)
-        await self.session.execute(update(StorageSettings).where(
-            StorageSettings.tenant_id == tenant,
-            StorageSettings.is_enabled.is_(True),
-        ).values(is_enabled=False))
+        payload = setting.model_dump(mode="json")
+        if setting.provider == "s3":
+            payload.update(azure_connection_string=None, azure_container_name=None)
+        else:
+            payload.update(aws_access_key=None, aws_secret_key=None, aws_bucket_name=None)
+        result = await providers(tenant, "configure", body=payload)
+        return UUID(result["id"])
 
-    async def configure_storage(
-        self, setting: StorageSettingsDto, tenant_id: Optional[uuid.UUID] = None
-    ) -> uuid.UUID:
+    async def get_storages(self, tenant_id=None):
+        rows = await providers(storage_tenant(tenant_id), "list")
+        return [AvailableStorageProviderDto.model_validate(row) for row in rows]
+
+    async def get_active_for_tenant(self, tenant_id):
         tenant = storage_tenant(tenant_id)
-        # Serialize provider selection across this tenant, including first use.
-        # The request transaction retains this lock through the configuration write.
-        locked = await self.session.execute(select(Tenant.id).where(Tenant.id == tenant).with_for_update())
-        if locked.scalar_one_or_none() is None:
-            raise ValueError("Unknown tenant storage scope")
-        if setting.is_enabled:
-            await self.disable_all_active_storages(tenant)
-        payload = setting.model_dump()
-        payload["tenant_id"] = tenant
-        if payload.get("provider") == StorageProvider.AWS_S3.value:
-            payload["azure_connection_string"] = None
-            payload["azure_container_name"] = None
-        elif payload.get("provider") == StorageProvider.AZURE_BLOB.value:
-            payload["aws_access_key"] = None
-            payload["aws_secret_key"] = None
-            payload["aws_bucket_name"] = None
+        rows = await providers(tenant, "active")
+        if not rows:
+            return None
+        row = AvailableStorageProviderDto.model_validate(rows[0])
+        return StorageSettings(id=UUID(row.id), tenant_id=tenant, provider=row.provider,
+                               is_enabled=True, region=row.region, aws_access_key=row.aws_access_key,
+                               aws_secret_key=row.aws_secret_key, aws_bucket_name=row.aws_bucket_name,
+                               azure_connection_string=row.azure_connection_string,
+                               azure_container_name=row.azure_container_name)
 
-        existing: StorageSettings | None = await self.single_or_none(
-            provider=payload["provider"], tenant_id=tenant
-        )
-        if existing is None:
-            logger.info(
-                "Creating new storage setting for provider: %s", payload["provider"]
-            )
-            result = await super().create(payload)
-            await self.add_audit_log(
-                AuditLogDto(
-                    action="create",
-                    changes={
-                        "Info": f"Created storage settings {payload['provider']} {result.id}"
-                    },
-                    entity="StorageSettings",
-                    tenant_id=str(result.tenant_id) if result.tenant_id else None,
-                    user_id=payload.get("updated_by_user_id"),
-                )
-            )
-            return result.id
-
-        logger.info("Updating existing setting for provider: %s", payload["provider"])
-        changes = {}
-        for field in ("is_enabled", "region"):
-            if getattr(existing, field) != payload.get(field):
-                changes[field] = {"from": getattr(existing, field), "to": payload.get(field)}
-        # A cleared credential must become SQL NULL; BaseRepository.update skips None.
-        for field, value in payload.items():
-            setattr(existing, field, value)
-        await self.session.flush()
-        await self.session.refresh(existing)
-        updated = existing
-        await self.add_audit_log(
-            AuditLogDto(
-                action="update",
-                changes={
-                    "Info": f"Updated storage settings {payload['provider']} {updated.id}",
-                    **changes,
-                },
-                entity="StorageSettings",
-                tenant_id=str(payload["tenant_id"]) if payload.get("tenant_id") else None,
-                user_id=payload.get("updated_by_user_id"),
-            )
-        )
-        return updated.id
-
-    async def get_storages(self, tenant_id: uuid.UUID | None = None) -> list[AvailableStorageProviderDto]:
+    async def single_or_none(self, *, tenant_id=None, id=None, provider=None, is_enabled=None):
         tenant = storage_tenant(tenant_id)
-        res = await self.session.execute(select(StorageSettings).where(StorageSettings.tenant_id == tenant))
-        rows = list(res.scalars().all())
-        return [_row_to_available_dto(s) for s in rows]
+        if is_enabled is True:
+            active = await self.get_active_for_tenant(tenant)
+            if active is None or (id is not None and active.id != id):
+                return None
+            return active if provider is None or active.provider == provider else None
+        for row in await self.get_storages(tenant):
+            if (id is None or UUID(row.id) == id) and (provider is None or row.provider == provider):
+                return StorageSettings(id=UUID(row.id), tenant_id=tenant, provider=row.provider,
+                                       is_enabled=row.is_enabled, region=row.region)
+        return None
 
-    async def get_storage_by_provider(
-        self, provider: StorageProvider, tenant_id: uuid.UUID | None = None
-    ) -> StorageSettings | None:
-        setting = await self.single_or_none(provider=provider.value, tenant_id=storage_tenant(tenant_id))
-        if setting is None:
-            logger.warning("No storage setting found for provider: %s", provider.value)
-        return setting
+    async def get_storage_by_provider(self, provider, tenant_id=None):
+        return await self.single_or_none(provider=provider.value, tenant_id=storage_tenant(tenant_id))
 
-    async def get_active_for_tenant(self, tenant_id: uuid.UUID) -> StorageSettings | None:
-        return await self.single_or_none(tenant_id=storage_tenant(tenant_id), is_enabled=True)
-
-    async def reset_storage(self, id: str, data: dict, tenant_id: uuid.UUID | None = None) -> None:
-        tenant = storage_tenant(tenant_id)
-        result = await self.single_or_none(id=uuid.UUID(id), tenant_id=tenant)
-        if result is None:
-            return
-        allowed = {"is_enabled", "updated_by_user_id", "aws_access_key", "aws_secret_key", "aws_bucket_name", "azure_connection_string", "azure_container_name"}
-        if set(data) - allowed or data.get("is_enabled") is not False:
+    async def reset_storage(self, id, data, tenant_id=None):
+        allowed = {"is_enabled", "updated_by_user_id", "aws_access_key", "aws_secret_key",
+                   "aws_bucket_name", "azure_connection_string", "azure_container_name"}
+        if set(data) - allowed or data.get("is_enabled") is not False or not data.get("updated_by_user_id"):
             raise ValueError("Invalid storage reset")
-        for field, value in data.items():
-            setattr(result, field, value)
-        await self.session.flush()
-        await self.session.refresh(result)
-        logger.info("Reset storage setting id=%s", id)
-        await self.add_audit_log(
-            AuditLogDto(
-                action="update",
-                changes={"Info": f"Reset storage settings {result.id}"},
-                entity="StorageSettings",
-                tenant_id=str(result.tenant_id) if result.tenant_id else None,
-                user_id=data.get("updated_by_user_id"),
-            )
-        )
+        await providers(storage_tenant(tenant_id), "reset", identifier=id, actor=data["updated_by_user_id"])

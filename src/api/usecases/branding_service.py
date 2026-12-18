@@ -23,7 +23,7 @@ class BrandingService:
             return None
         branding =  BrandingDto(**res.model_dump())
         if branding.logo_url:
-            branding.logo_url = await self.file_service.get_file_url(file_key=branding.logo_url)
+            branding.logo_url = await self.file_service.get_file_url(file_key=branding.logo_url, tenant_id=branding.tenant_id)
         return branding
     
     async def update_branding(self, id: str, data: UpdateBrandingDto) -> None:

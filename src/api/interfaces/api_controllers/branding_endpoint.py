@@ -59,7 +59,7 @@ async def upload_logo(
     if file.content_type not in ["image/png", "image/jpeg", "image/svg+xml"]:
         raise BrandingException("Unsupported file type. Please upload a PNG, JPEG, or SVG image.")
     
-    key = await file_service.upload_file(file=file)
+    key = await file_service.upload_file(file=file, tenant_id=current_user.tenant_id)
     logger.debug(f"Logo uploaded successfully with key: {key}")
     branding = await branding_service.get_branding()
     if branding is None:
