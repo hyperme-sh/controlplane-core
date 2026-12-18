@@ -120,12 +120,13 @@ async def update_user(
     description=_USER_SVC,
 )
 async def get_profile_image(
+    current_user: CurrentUser,
     image_key: str,
     _bool: bool = Depends(check_permissions_for_current_role(required_permissions=[Permission.USER_VIEW_ONLY])),
     file_service: FileService = Depends(get_file_service)
 ):
     try:
-        image_url = await file_service.get_file_url(image_key)
+        image_url = await file_service.get_file_url(image_key, tenant_id=current_user.tenant_id)
         return UserProfileImageUpdateDto(image_url=image_url)
     except Exception as e:
         logger.error(f"Error fetching profile image: {e}")
@@ -158,6 +159,7 @@ async def delete_user(
     description=_USER_SVC,
 )
 async def update_profile_picture(
+    current_user: CurrentUser,
     user_id: str,
     file: UploadFile = File(...),
     _bool: bool = Depends(check_permissions_for_current_role(
@@ -167,7 +169,7 @@ async def update_profile_picture(
     file_service: FileService = Depends(get_file_service),
 ):
     await user_service.get_user_by_id(user_id)
-    file_location = await file_service.upload_file(file)
+    file_location = await file_service.upload_file(file, tenant_id=current_user.tenant_id)
     await user_service.update_user(user_id=user_id, user_data=UpdateUserDto(image_url=file_location))
     return UserProfileImageUpdateDto(image_url=file_location)
 
