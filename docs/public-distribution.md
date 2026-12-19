@@ -1,6 +1,6 @@
 # Core publication preparation
 
-The existing GHCR storage image remains a moving TEST channel. PR and main
+Main push advances the GHCR `storage:latest` tag after qualification. PR and main
 qualify real locked public dependencies and internal package forms; these forms
 are build inputs, not separately published service archives.
 
@@ -50,4 +50,4 @@ Retained source-content disposition remains separate. Existing notice texts are 
 [The Core base review](../licenses/BASE.md) records this image's own package/source
 versions, legal files and retained layers, and adds matching CPython sources.
 Debian source archives are bundled and verified against all recorded base source
-versions. CI qualifies the current storage image before publishing it to the moving TEST channel.
+versions. CI qualifies the current storage image before publishing it to `storage:latest`.

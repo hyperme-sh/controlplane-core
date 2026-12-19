@@ -2,8 +2,8 @@
 
 Core owns the standalone `ghcr.io/hyperme-sh/controlplane-core/storage` image.
 Main package CI builds and qualifies it once, retains it under
-`sha-<commit>-<run-id>-<attempt>`, and advances the moving `storage:test` channel
-when the qualification still belongs to current main. Wheels and source
+`sha-<commit>-<run-id>-<attempt>`, and advances `storage:latest` when the
+qualification still belongs to current main. Wheels and source
 archives are build inputs for the runtime image.
 
 After the owner explicitly authorizes a stable version, dispatch

@@ -120,6 +120,8 @@ class StoragePublication(unittest.TestCase):
         self.assertNotIn("docker build ", publish)
         self.assertNotIn("docker run ", publish)
         self.assertIn('retained="$repository:sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', TEST_PUBLISHER)
+        self.assertIn('channel="$repository:latest"', TEST_PUBLISHER)
+        self.assertNotIn(':test', TEST_PUBLISHER)
         self.assertIn('--tag "$channel" "$retained"', TEST_PUBLISHER)
         self.assertFalse((WORKFLOWS / "release-admission.yml").exists())
 
