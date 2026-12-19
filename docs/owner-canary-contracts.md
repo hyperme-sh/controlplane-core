@@ -17,7 +17,7 @@ that reliably select baseline and candidate builds, separate scoped credentials,
 and the expected source revisions. `/version` uses the existing service build
 metadata; it is a diagnostic cross-check, not an authentication mechanism. A
 load-balanced route that cannot select a build is not a valid binding. Revisions
-identify the checked binaries; they do not pin moving TEST services.
+identify the checked binaries; they do not pin running services to image tags.
 
 The probe refuses unauthenticated reads, creates through baseline, reads and
 updates through candidate, then reads through baseline and refuses stale writes

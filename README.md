@@ -433,9 +433,10 @@ The normal main package workflow prepares the storage image from its exact teste
 wheel plus verified dependency wheels and a hashed public dependency lock. No Git
 credential enters the build context. CI checks the non-root, read-only image
 against its disposable job database and refuses anonymous storage access before
-advancing `ghcr.io/hyperme-sh/controlplane-core/storage:test`. A superseded source
+advancing `ghcr.io/hyperme-sh/controlplane-core/storage:latest`. A superseded source
 revision cannot advance the channel. The image records source and wheel digests
-for diagnostics; deployments consume the moving TEST channel. This publication
+for diagnostics; TEST and production consumers resolve `latest` to the matching
+semver tag per [FyberLabs/infra AGENTS.md](https://github.com/FyberLabs/infra/blob/main/AGENTS.md). This publication
 does not provision the tenant database role, provider, edge setting or service.
 
 Audit log readers and writers use the same private directory from the pinned
@@ -700,9 +701,10 @@ contracts remain internal build checks; service distribution uses GHCR container
 not Actions package archives.
 
 Main retains its existing storage-only image qualification and publishes that
-same image to `ghcr.io/hyperme-sh/controlplane-core/storage:test`. TEST follows
-that moving channel. Image revisions and hashes identify the checked bytes and
-are not deployment pins. Only a current-main push advances the channel.
+same image to `ghcr.io/hyperme-sh/controlplane-core/storage:latest` plus the
+immutable `sha-<commit>-<run-id>-<attempt>` retention tag. Image revisions and
+hashes identify the checked bytes and are not deployment pins. Only a
+current-main push advances `latest`.
 
 This credential cleanup does not establish full publication clearance. Owner and
 third-party notice preservation, retained source-content review and applicable
@@ -751,9 +753,9 @@ gh attestation verify runtime-release-manifest.json --repo hyperme-sh/controlpla
 
 Confirm that the manifest's `test_run_id` names a successful `package.yml`
 run for `source_sha`. For an authorized promotion, use
-`docker buildx imagetools inspect IMAGE:prod --format '{{printf "%s" .Manifest.Digest}}'`
-or the selected minor tag and repeat for `latest` in both registries. Each
-result must equal the signed manifest's `digest` for the promoted version.
+`docker buildx imagetools inspect IMAGE:vX.Y.Z --format '{{printf "%s" .Manifest.Digest}}'`
+and repeat for `latest` in GHCR and ACR. Each result must equal the signed
+manifest's `digest` for the promoted version.
 Deploy and pull using the selected tag.
 
 ## Container image selection
