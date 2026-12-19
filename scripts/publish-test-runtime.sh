@@ -6,7 +6,7 @@ set -euo pipefail
 : "${QUALIFIED_IMAGE_REF:?}"
 current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
 if [[ "$current" != "$GITHUB_SHA" ]]; then
-  echo 'Superseded qualified build retained locally; TEST channel unchanged'
+  echo 'Superseded qualified build retained locally; latest channel unchanged'
   exit 0
 fi
 image=$(docker image inspect "$QUALIFIED_IMAGE_REF" --format '{{.Id}}')
@@ -15,7 +15,7 @@ export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/storage-channel-login.XXXXXX")
 repository="ghcr.io/${GITHUB_REPOSITORY,,}/storage"
 retained="$repository:sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-channel="$repository:test"
+channel="$repository:latest"
 trap 'docker image rm "$retained" "$channel" >/dev/null 2>&1 || true; rm -rf -- "$DOCKER_CONFIG"' EXIT
 printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 

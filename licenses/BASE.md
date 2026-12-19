@@ -42,7 +42,7 @@ with libxcrypt 4.5.2; Debian libcrypt1 is recorded as libxcrypt 1:4.4.33-2.
 Full image-layer secret scanning, retained historical-content disposition,
 older-image review and public distribution clearance remain separate under Infra
 #993. This review changes no visibility, historical refs, service pins or manual
-release settings. GHCR storage:test remains moving; integration/e2e remains nightly.
+release settings. GHCR `storage:latest` advances on qualified main pushes; integration/e2e remains nightly.
 
 
 Sources use official Debian main/security mirrors. The exact tzdata

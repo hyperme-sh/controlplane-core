@@ -41,7 +41,7 @@ have been recursively inspected. Original archives remain byte-identical.
 
 Retained hosted content, older-image review, runtime every-layer scanning,
 base-image source/legal review and public distribution clearance remain separate
-under Infra #993. TEST continues following the moving GHCR storage:test channel.
+under Infra #993. TEST resolves `storage:latest` to the matching semver tag.
 No visibility changes, history rewrites or manual release operations occur here.
 
 [Base review](BASE.md) records the existing Python image, Debian package/source
