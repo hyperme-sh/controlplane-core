@@ -127,27 +127,17 @@ def test_private_credential_file_refuses_aliases_modes_and_oversize(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_worker_uses_import_source_instead_of_static_renewal(monkeypatch):
-    from contextlib import asynccontextmanager
-    from unittest.mock import AsyncMock,Mock
+async def test_worker_uses_import_source_instead_of_static_renewal(scoped_provider, monkeypatch):
+    from unittest.mock import AsyncMock
     from api import experiment_publisher as worker
     from api.domain.experiments import growthbook
-    session=Mock(commit=AsyncMock(),rollback=AsyncMock())
-    @asynccontextmanager
-    async def maker():yield session
-    @asynccontextmanager
-    async def provider(tenant):yield worker.AzureTenantObjects(object())
-    monkeypatch.setattr(worker,'set_db_session',Mock(return_value='context'))
-    reset=Mock();monkeypatch.setattr(worker,'reset_db_session',reset)
-    monkeypatch.setattr(worker,'set_current_tenant_id_guc',AsyncMock())
-    monkeypatch.setattr(worker,'tenant_backend',provider)
+    scoped_provider(worker, TENANT, worker.AzureTenantObjects(object()))
     monkeypatch.setattr(worker,'AzureTenantRecords',lambda _:Backend())
     imported=AsyncMock(side_effect=ValueError('source unavailable'))
     monkeypatch.setattr(growthbook,'import_and_publish',imported)
     direct=AsyncMock();monkeypatch.setattr(worker.Publisher,'publish',direct)
-    with pytest.raises(ValueError):await worker.tick(maker,TENANT,'s3r.ch',Ed25519PrivateKey.generate(),1000,source=source())
+    with pytest.raises(ValueError):await worker.tick(TENANT,'s3r.ch',Ed25519PrivateKey.generate(),1000,source=source())
     imported.assert_awaited_once();direct.assert_not_awaited()
-    session.rollback.assert_awaited_once();session.commit.assert_not_awaited();reset.assert_called_once_with('context')
 
 
 @pytest.mark.asyncio
