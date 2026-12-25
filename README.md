@@ -314,16 +314,16 @@ transaction; disabling or configuring one tenant cannot select a global default
 or modify another tenant's provider. Reset writes cleared credentials as NULL.
 Configuration payloads and credentials are not logged.
 
-This is the configuration boundary for #36 / FyberLabs/s3r.ch#300. The private
-media object API, upload integrity, client-key encryption, quotas and s3r.ch
-consumer remain pending. The historical FileUpload helper is not that API.
+See [browser access and recovery](docs/features/browser-storage.md) for media
+allocation, payload upload, observation and retirement through Plane.
 
 ## Private tenant object API
 
-`/api/v1/storage/objects/{object_id}` stores opaque client-encrypted bytes for a
-service tenant. It accepts only the gateway's signed API-key session, with a
-canonical tenant ID, a bounded five-minute lifetime and the exact operation
-scope. Browser Keycloak tokens and s3r.ch agent JWTs are not storage credentials.
+`/api/v1/storage/objects/{object_id}` stores opaque client-encrypted bytes.
+Services use the gateway's signed API-key session with a canonical tenant ID,
+a bounded five-minute lifetime and the exact operation scope. Verified s3rch-web
+users can access their own records, objects and allocated media in the edge-bound
+tenant. Vault and experiment records remain service-only. Agent JWTs are refused.
 Tenant identity never comes from a query parameter, filename or caller header.
 
 | Method | Required scope | Behavior |
@@ -368,9 +368,7 @@ version/backup retention. Re-uploading a deleted ID can restore only identical
 bytes. Provider retention and aggregate tenant budgets remain deployment-owned;
 this API supplies per-object/request bounds, not aggregate billing quotas.
 
-No s3r.ch caller credential is installed by this change. Declared tenant wiring,
-client encryption/retrieval, aggregate quota policy and central nightly coverage
-remain tracked by #36 and FyberLabs/s3r.ch#300 before media is enabled.
+The broader tenant storage work remains tracked by #36.
 
 Tenant network administrators can use `GET /api/v1/storage/tenant`,
 `POST /api/v1/storage/tenant/configure` and

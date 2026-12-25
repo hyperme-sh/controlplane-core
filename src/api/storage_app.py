@@ -14,7 +14,8 @@ from api.infrastructure.persistence.db_session import (
     configure_session_maker, get_session_maker, reset_db_session, set_db_session,
 )
 from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
-from api.infrastructure.security.storage_session import request_tenant
+from api.infrastructure.security.storage_session import authenticated_tenant
+from api.storage.media_plane import plane_tenant
 from api.interfaces.api_controllers.tenant_objects_endpoint import router as objects
 from api.interfaces.api_controllers.tenant_storage_admin_endpoint import router as administration
 from api.interfaces.api_controllers.tenant_records_endpoint import router as records
@@ -42,7 +43,10 @@ async def startup(app: FastAPI):
 
 
 async def request_database(request: Request):
-    tenant = request_tenant(request)
+    tenant = await authenticated_tenant(request)
+    if plane_tenant(tenant) and request.url.path.startswith(("/api/v1/storage/media/", "/api/v1/storage/allocations/")):
+        yield
+        return
     async with get_session_maker()() as session:
         token = set_db_session(session)
         try:

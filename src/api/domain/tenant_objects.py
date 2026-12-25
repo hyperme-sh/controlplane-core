@@ -87,12 +87,20 @@ class TenantObjects:
     Encrypt with fresh client-held keys/nonces before calling this protocol.
     """
 
-    def __init__(self, tenant: UUID, backend: ObjectBackend):
+    def __init__(self, tenant: UUID, backend: ObjectBackend, *, principal=None):
+        self.principal = principal
         self.tenant = storage_tenant(tenant)
         self.backend = backend
 
-    async def put(self, object_id: str, size: int, chunks: AsyncIterator[bytes]) -> bool:
+    def _key(self, object_id):
         key = object_key(self.tenant, object_id)
+        if self.principal is None:
+            return key
+        owner = hashlib.sha256(self.principal.encode("ascii")).hexdigest()
+        return key.replace("/v1/", f"/browser/v1/{owner}/", 1)
+
+    async def put(self, object_id: str, size: int, chunks: AsyncIterator[bytes]) -> bool:
+        key = self._key(object_id)
         if type(size) is not int or not 1 <= size <= MAX_OBJECT_BYTES:
             raise ObjectInputError("Invalid object size")
         digest, seen = hashlib.sha256(), 0
@@ -116,7 +124,7 @@ class TenantObjects:
             return created
 
     async def head(self, object_id: str) -> ObjectMetadata | None:
-        value = await self.backend.head(object_key(self.tenant, object_id))
+        value = await self.backend.head(self._key(object_id))
         if value is not None and (type(value.size) is not int or not 1 <= value.size <= MAX_OBJECT_BYTES or value.sha256 != object_id):
             raise ObjectUnavailable("Invalid stored object metadata")
         return value
@@ -125,7 +133,7 @@ class TenantObjects:
         if type(start) is not int or type(length) is not int or start < 0 or length < 1 or start + length > MAX_OBJECT_BYTES:
             raise ObjectInputError("Invalid read bounds")
         remaining = length
-        async with aclosing(self.backend.read(object_key(self.tenant, object_id), start, length)) as stream:
+        async with aclosing(self.backend.read(self._key(object_id), start, length)) as stream:
             async for chunk in stream:
                 if not isinstance(chunk, bytes) or len(chunk) > remaining:
                     raise ObjectUnavailable("Invalid provider response")
@@ -135,4 +143,4 @@ class TenantObjects:
             raise ObjectUnavailable("Truncated provider response")
 
     async def delete(self, object_id: str) -> None:
-        await self.backend.delete(object_key(self.tenant, object_id))
+        await self.backend.delete(self._key(object_id))

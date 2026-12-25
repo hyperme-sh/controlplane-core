@@ -2,6 +2,8 @@
 import base64
 import binascii
 import json
+from dataclasses import replace
+from api.storage.media_plane import PlaneRegistry, plane_tenant
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -44,6 +46,9 @@ async def issue(request: Request, records=Depends(records_store)):
                     raise HTTPException(400,'Invalid allocation request',headers=PRIVATE) from None
                 if await request.is_disconnected():
                     raise HTTPException(408,'Allocation request cancelled',headers=PRIVATE)
+                if plane_tenant(records.tenant):
+                    registry = PlaneRegistry(settings, getattr(request.state, "storage_principal", None))
+                    settings = replace(settings, registry=registry)
                 raw=await settings.bind(records.backend).issue(proof,object=body['object'],owner=body['owner'],
                     ownership_digest=body['ownershipDigest'],cancel=lambda:None)
                 if await request.is_disconnected():

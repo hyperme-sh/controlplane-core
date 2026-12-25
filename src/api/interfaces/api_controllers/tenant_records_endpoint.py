@@ -24,7 +24,7 @@ def records_store(objects=Depends(object_store, scope="request")):
         backend = S3TenantRecords(objects.backend)
     else:
         raise HTTPException(503, "Record storage unavailable")
-    return TenantRecords(objects.tenant, backend)
+    return TenantRecords(objects.tenant, backend, principal=getattr(objects, "principal", None))
 
 
 def precondition(request: Request, *, create: bool) -> str | None:

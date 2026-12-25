@@ -15,7 +15,7 @@ from api.core.container import get_storage_settings_repository
 from api.domain.tenant_objects import MAX_OBJECT_BYTES, ObjectInputError, ObjectUnavailable, TenantObjects, byte_range
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
-from api.infrastructure.security.storage_session import request_tenant
+from api.infrastructure.security.storage_session import authenticated_tenant
 
 upload_capacity = anyio.CapacityLimiter(8)
 
@@ -23,9 +23,9 @@ router = APIRouter(prefix="/storage/objects", tags=["Tenant objects"])
 
 
 async def object_store(request: Request):
-    tenant = request_tenant(request)
+    tenant = await authenticated_tenant(request)
     async with tenant_backend(tenant) as backend:
-        yield TenantObjects(tenant, backend)
+        yield TenantObjects(tenant, backend, principal=getattr(request.state, "storage_principal", None))
 
 
 @asynccontextmanager

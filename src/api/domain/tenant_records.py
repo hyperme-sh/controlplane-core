@@ -55,18 +55,26 @@ def decode(data: bytes) -> Record:
 
 
 class TenantRecords:
-    def __init__(self, tenant: UUID, backend: RecordBackend):
+    def __init__(self, tenant: UUID, backend: RecordBackend, *, principal=None):
+        self.principal = principal
         self.tenant, self.backend = storage_tenant(tenant), backend
 
+    def _key(self, namespace, name):
+        key = record_key(self.tenant, namespace, name)
+        if self.principal is None:
+            return key
+        owner = hashlib.sha256(self.principal.encode("ascii")).hexdigest()
+        return key.replace("/v1/", f"/browser/v1/{owner}/", 1)
+
     async def get(self, namespace: str, name: str) -> Record | None:
-        stored = await self.backend.fetch(record_key(self.tenant, namespace, name))
+        stored = await self.backend.fetch(self._key(namespace, name))
         if stored is None:
             return None
         provider_etag(stored[1])
         return decode(stored[0])
 
     async def put(self, namespace: str, name: str, data: bytes, expected: str | None) -> Record:
-        key = record_key(self.tenant, namespace, name)
+        key = self._key(namespace, name)
         if not isinstance(data, bytes) or not 1 <= len(data) <= MAX_RECORD_BYTES:
             raise ObjectInputError("Invalid record size")
         if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected)):
@@ -92,7 +100,7 @@ class TenantRecords:
     async def delete(self, namespace: str, name: str, expected: str) -> None:
         if namespace in ("experiments", "vault"):
             raise ObjectInputError("Protected records cannot be deleted")
-        key = record_key(self.tenant, namespace, name)
+        key = self._key(namespace, name)
         if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
             raise ObjectInputError("Invalid record revision")
         current = await self.backend.fetch(key)
