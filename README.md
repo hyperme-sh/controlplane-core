@@ -412,14 +412,17 @@ start event workers, or expose its account/operator routes. Importing the packag
 still constructs the historical application for compatibility; only the selected
 storage app's startup function runs.
 
-The process uses `DATABASE_URL` with the storage owner's restricted database
-role. Schema and role provisioning remain in controlplane-db/infra. Every request
-is authenticated before opening its transaction. Service access uses the bounded API-key JWT.
-Browser storage uses the fixed edge tenant with verified Keycloak claims.
-Administration selects the tenant from the verified current owner. A conflicting or duplicate tenant header is refused. Host and
-query parameters cannot select database scope. Failed or cancelled requests roll
-back and clear the task-local session. `/health` checks database connectivity
-without returning connection details.
+The standalone process starts without `DATABASE_URL` or a request-wide
+database session. Its `/health` endpoint reports process liveness. Plane,
+registry and provider availability are checked by the operations that use them.
+Provider settings come from Plane. Legacy version 2 registry bindings still
+open their own restricted connections, and the compatibility application
+still configures its own pool.
+
+Service access uses the bounded API-key JWT. Browser storage uses the fixed
+edge tenant with verified Keycloak claims. Administration selects the tenant
+from the verified current owner. Conflicting or duplicate tenant headers
+are refused. Host and query parameters cannot select tenant scope.
 
 The existing API-key exchange secret and `USER_SERVICE_URL`/optional
 `USER_SERVICE_CA_FILE` configure the authentication contracts described above.

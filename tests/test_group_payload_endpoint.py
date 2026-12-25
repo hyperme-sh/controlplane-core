@@ -94,22 +94,22 @@ def test_service_requires_private_registry_and_supported_provider():
 
 
 @pytest.mark.asyncio
-async def test_assembled_admission_precedes_database_and_provider(monkeypatch):
+async def test_assembled_admission_precedes_authentication_and_provider(monkeypatch):
     from api import storage_app
     seen=[]
-    async def database():
+    async def authentication():
         assert endpoint.capacity.borrowed_tokens==1
-        seen.append('database');yield
+        seen.append('authentication');yield
     async def service():
         assert endpoint.capacity.borrowed_tokens==1
         seen.append('provider')
         raise HTTPException(503,'fixture')
     app=storage_app.app
-    app.dependency_overrides[storage_app.request_database]=database
+    app.dependency_overrides[storage_app.authenticated_tenant]=authentication
     app.dependency_overrides[endpoint.group_objects_service]=service
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='https://fixture') as client:
             assert (await client.get('/api/v1'+PATH)).status_code==503
-        assert seen==['database','provider']
+        assert seen==['authentication','provider']
         assert endpoint.capacity.borrowed_tokens==0
     finally:app.dependency_overrides.clear()
