@@ -26,6 +26,8 @@ class Node:
         action = request.url.path.removeprefix("/api/v0/")
         cid = request.url.params.get("arg")
         if action == "pin/ls":
+            if not self.pins:
+                return httpx.Response(200, json={})
             return httpx.Response(200, json={"Keys": {c: {"Type": "direct"} for c in self.pins}})
         if action == "block/put":
             assert request.url.params["cid-codec"] == "raw" and request.url.params["pin"] == "false"

@@ -82,7 +82,7 @@ class IpfsBlocks:
 
     async def _pins(self):
         reply = await self._rpc("pin/ls", {"type": "direct", "stream": "false"}, PIN_LIMIT * 256)
-        pins = reply.get("Keys")
+        pins = {} if not reply else reply.get("Keys")
         if not isinstance(pins, dict) or any(not isinstance(item, dict) or item.get("Type") != "direct"
                                              for item in pins.values()):
             raise ObjectUnavailable(_UNAVAILABLE)
