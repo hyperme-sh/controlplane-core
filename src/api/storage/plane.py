@@ -8,6 +8,11 @@ from fastapi import HTTPException
 from api.domain.storage_scope import storage_tenant
 
 
+def storage_origin():
+    return (os.getenv("PLANE_STORAGE_URL") or os.getenv("HYPERMESH_PLANE_URL")
+            or os.getenv("PLANE_SERVICE_URL") or "").strip()
+
+
 async def providers(tenant, operation, *, body=None, previous=None, identifier=None, actor=None):
     tenant = storage_tenant(tenant)
     method, role, suffix = {
@@ -18,9 +23,8 @@ async def providers(tenant, operation, *, body=None, previous=None, identifier=N
         "reset": ("DELETE", "ADMIN", "/reset"),
     }[operation]
     token = os.getenv(f"PLANE_STORAGE_{role}_TOKEN", "").strip()
-    origin = os.getenv("HYPERMESH_PLANE_URL") or os.getenv("PLANE_SERVICE_URL") or ""
     try:
-        url = httpx.URL(origin.strip())
+        url = httpx.URL(storage_origin())
         if (not token or url.scheme != "https" or not url.host or url.userinfo
                 or url.query or url.fragment or url.path != "/"):
             raise ValueError()

@@ -9,6 +9,7 @@ from uuid import UUID
 
 import httpx
 
+from api.storage.plane import storage_origin
 from api.domain.media_allocation_grant import AllocationRejected, owner_key_hex
 from api.domain.media_allocation_store import Reservation
 from api.domain.media_retirement_request import RetirementScope, verify_retirement_request
@@ -26,7 +27,7 @@ def plane_tenant(tenant):
 async def exchange(operation, payload):
     token = os.getenv("PLANE_STORAGE_MEDIA_TOKEN", "").strip()
     try:
-        url = httpx.URL(os.getenv("HYPERMESH_PLANE_URL") or os.getenv("PLANE_SERVICE_URL") or "")
+        url = httpx.URL(storage_origin())
         if (not token or url.scheme != "https" or not url.host or url.userinfo
                 or url.query or url.fragment or url.path != "/"):
             raise ValueError()

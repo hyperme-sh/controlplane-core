@@ -44,8 +44,10 @@ come from Plane with PLANE_STORAGE_READ_TOKEN. Private container and bucket
 checks apply to recovery. Provider location binds on first reference. Changing
 location requires reconciliation and never silently redirects existing reads.
 
-Land hyperme-sh/plane#62 before enabling this tenant. Configure HYPERMESH_PLANE_URL
-and a distinct PLANE_STORAGE_MEDIA_TOKEN in Storage. Use STORAGE_MEDIA_ALLOCATION_FILE
+Land hyperme-sh/plane#62 before enabling this tenant. Use an HTTPS origin in
+PLANE_STORAGE_URL for provider settings and recovery if HYPERMESH_PLANE_URL
+uses HTTP. The dedicated setting takes precedence and never falls back after
+a failed request. Configure a distinct PLANE_STORAGE_MEDIA_TOKEN in Storage. Use STORAGE_MEDIA_ALLOCATION_FILE
 version 1 for this tenant with matching Plane tenant, issuer and source IDs.
 The edge-bound tenant's media operations use the Plane recovery API for both
 service and browser sessions. No registry file or direct database access is
