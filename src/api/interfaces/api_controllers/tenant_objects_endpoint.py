@@ -11,6 +11,7 @@ from botocore.config import Config
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from api.storage.media_plane import BrowserBudget, BrowserQuotaExceeded
 from api.core.container import get_storage_settings_repository
 from api.domain.tenant_objects import MAX_OBJECT_BYTES, ObjectInputError, ObjectUnavailable, TenantObjects, byte_range
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
@@ -25,7 +26,9 @@ router = APIRouter(prefix="/storage/objects", tags=["Tenant objects"])
 async def object_store(request: Request):
     tenant = await authenticated_tenant(request)
     async with tenant_backend(tenant) as backend:
-        yield TenantObjects(tenant, backend, principal=getattr(request.state, "storage_principal", None))
+        principal = getattr(request.state, "storage_principal", None)
+        budget = BrowserBudget(tenant, principal, backend) if principal is not None else None
+        yield TenantObjects(tenant, backend, principal=principal, budget=budget)
 
 
 @asynccontextmanager
@@ -107,6 +110,8 @@ async def put_object(object_id: str, request: Request, store: TenantObjects = De
             async with upload_capacity:
                 created = await store.put(object_id, int(length), request.stream())
         return Response(status_code=201 if created else 204, headers={"Cache-Control": "no-store", "ETag": f'"{object_id}"'})
+    except BrowserQuotaExceeded:
+        raise HTTPException(403, "Storage capacity exceeded") from None
     except ObjectInputError as exc:
         raise HTTPException(status_code=400, detail="Invalid object bytes or checksum") from exc
     except Exception as exc:

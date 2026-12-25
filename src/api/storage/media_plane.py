@@ -220,3 +220,25 @@ class PlaneMediaObjects:
         if row["phase"] != 2:
             raise RecordConflict("Media retirement incomplete")
         return True
+
+
+class BrowserQuotaExceeded(Exception):
+    """The configured tenant or owner has no capacity for this write."""
+
+
+class BrowserBudget:
+    def __init__(self, tenant, owner, backend):
+        self.tenant, self.owner = str(tenant), owner
+        self.location = provider_location(backend)
+
+    async def reserve(self, key, size, previous=None):
+        # Changes to a record always have a fresh revision. Retries under the
+        # same precondition compete for the same slot and at most one can win.
+        slot = sha256("\0".join((self.location, key, previous or "")).encode()).hexdigest()
+        payload = dict(tenant=self.tenant, owner=self.owner, slot=slot, length=size)
+        try:
+            result = await exchange("reserve", payload)
+        except AllocationRejected:
+            raise BrowserQuotaExceeded() from None
+        if result != payload:
+            raise ObjectUnavailable(UNAVAILABLE)

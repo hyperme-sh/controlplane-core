@@ -114,3 +114,43 @@ async def test_plane_recovery_and_private_provider_selection(browser, monkeypatc
     ref["length"] = 1 << 30
     with pytest.raises(ObjectUnavailable):
         await media.ciphertext_reference(object=obj, guard=lambda: None)
+
+
+@pytest.mark.asyncio
+async def test_plane_budget_precedes_provider_writes(browser, monkeypatch):
+    tenant, owner, _ = browser
+    backend = AzureTenantObjects(SimpleNamespace(url="https://fixture.blob.core.windows.net/media"))
+    backend.put = AsyncMock(return_value=True)
+    backend.replace = AsyncMock()
+    backend.fetch = AsyncMock(return_value=None)
+    budget = media_plane.BrowserBudget(tenant, owner, backend)
+    objects = TenantObjects(tenant, backend, principal=owner, budget=budget)
+    records = TenantRecords(tenant, backend, principal=owner, budget=budget)
+    data = b"ciphertext"
+    digest = sha256(data).hexdigest()
+
+    async def chunks():
+        yield data
+
+    refused = AsyncMock(side_effect=AllocationRejected("quota"))
+    monkeypatch.setattr(media_plane, "exchange", refused)
+    with pytest.raises(media_plane.BrowserQuotaExceeded):
+        await objects.put(digest, len(data), chunks())
+    with pytest.raises(media_plane.BrowserQuotaExceeded):
+        await records.put("cache", digest, data, None)
+    backend.replace.assert_not_awaited()
+    backend.put.assert_not_awaited()
+    attempts = [call.args[1] for call in refused.await_args_list]
+    assert attempts[0]["slot"] != attempts[1]["slot"]
+    assert attempts[1]["length"] > len(data)
+    assert all(item["owner"] == owner and item["tenant"] == str(tenant) for item in attempts)
+
+    approved = AsyncMock(side_effect=lambda operation, payload: payload)
+    monkeypatch.setattr(media_plane, "exchange", approved)
+    await objects.put(digest, len(data), chunks())
+    record = await records.put("cache", digest, data, None)
+    backend.fetch.return_value = (backend.replace.await_args.args[1], '"etag"')
+    await records.put("cache", digest, data, record.revision)
+    slots = [call.args[1]["slot"] for call in approved.await_args_list]
+    assert slots[:2] == [item["slot"] for item in attempts]
+    assert slots[2] not in slots[:2]

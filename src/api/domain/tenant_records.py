@@ -55,7 +55,8 @@ def decode(data: bytes) -> Record:
 
 
 class TenantRecords:
-    def __init__(self, tenant: UUID, backend: RecordBackend, *, principal=None):
+    def __init__(self, tenant: UUID, backend: RecordBackend, *, principal=None, budget=None):
+        self.budget = budget
         self.principal = principal
         self.tenant, self.backend = storage_tenant(tenant), backend
 
@@ -94,6 +95,10 @@ class TenantRecords:
         # A new nonce changes the stored bytes even when payloads repeat. S3's
         # content-derived ETag must not admit stale writes after an ABA cycle.
         encoded = MAGIC + secrets.token_bytes(32) + data
+        if self.principal is not None:
+            if self.budget is None:
+                raise ObjectUnavailable("Browser write budget unavailable")
+            await self.budget.reserve(key, len(encoded), expected)
         await self.backend.replace(key, encoded, etag)
         return decode(encoded)
 

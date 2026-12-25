@@ -52,3 +52,11 @@ service and browser sessions. No registry file or direct database access is
 required for those operations. Plane reserves quota before provider writes,
 fences final shared references before permanent retirement and records completion
 after provider confirmation. Retry with the same command after interruption.
+
+Object and record PUTs also need the private Plane Storage credential. After
+checking bytes and preconditions, Storage reserves capacity in Plane before
+the provider write. The dedicated browser budget is 512 slots and 64 MiB per
+owner and 2048 slots and 256 MiB per tenant. Each conditional record revision
+consumes a new slot, including envelope bytes. An interrupted write stays
+charged. Retrying the same object or record precondition reserves at most the
+largest attempt. A full budget refuses new writes with 403.

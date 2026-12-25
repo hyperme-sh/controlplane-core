@@ -87,7 +87,8 @@ class TenantObjects:
     Encrypt with fresh client-held keys/nonces before calling this protocol.
     """
 
-    def __init__(self, tenant: UUID, backend: ObjectBackend, *, principal=None):
+    def __init__(self, tenant: UUID, backend: ObjectBackend, *, principal=None, budget=None):
+        self.budget = budget
         self.principal = principal
         self.tenant = storage_tenant(tenant)
         self.backend = backend
@@ -118,6 +119,10 @@ class TenantObjects:
                 raise ObjectInputError("Upload size or checksum mismatch")
             await spool.seek(0)
             metadata = ObjectMetadata(size, object_id)
+            if self.principal is not None:
+                if self.budget is None:
+                    raise ObjectUnavailable("Browser write budget unavailable")
+                await self.budget.reserve(key, size)
             created = await self.backend.put(key, spool.wrapped, metadata)
             if not created and await self.backend.head(key) != metadata:
                 raise ObjectUnavailable("Conflicting stored object")
