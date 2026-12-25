@@ -102,3 +102,17 @@ def request_tenant(request: Request) -> UUID:
     if supplied and supplied != [str(tenant)]:
         raise HTTPException(403, 'Storage tenant mismatch')
     return tenant
+
+
+async def authenticated_tenant(request: Request) -> UUID:
+    try:
+        return request_tenant(request)
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
+    from api.infrastructure.security.storage_browser import browser_tenant
+    auth = request.headers.getlist("authorization")
+    if len(auth) != 1 or not auth[0].startswith("Bearer ") or auth[0].count(" ") != 1:
+        raise HTTPException(401, "Storage authentication required")
+    operation = request_operation(request.method, request.url.path)
+    return await browser_tenant(request, auth[0][7:], operation, SCOPES)

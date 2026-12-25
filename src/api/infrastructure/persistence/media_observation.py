@@ -3,6 +3,8 @@ import hashlib
 import re
 from uuid import UUID
 from psycopg import sql
+from api.storage.media_plane import PlaneMediaObjects
+from api.domain.media_allocation_grant import AllocationRejected
 from api.domain.media_allocation_grant import _uuid
 from api.domain.media_allocation_store import MAX_ALLOCATIONS
 from api.domain.tenant_objects import ObjectInputError, ObjectMetadata, ObjectUnavailable
@@ -28,6 +30,8 @@ def observation_request(object, references):
 
 
 async def _registry_snapshot(media, object, requires_location, guard, *, include_allocation):
+    if isinstance(media, PlaneMediaObjects):
+        return await media.snapshot(object, guard, include_allocation)
     store = media.store
     guard()
     async with store._locked() as cursor:
@@ -97,6 +101,10 @@ async def observe_media(media, *, object, references, guard, include_allocation=
     observation_request(object, references)
     first = await _registry_snapshot(media, object, bool(references), guard, include_allocation=include_allocation)
     store = media.store
+    if isinstance(media, PlaneMediaObjects) and store.principal is not None:
+        held = {(r["kind"], r["digest"]) for r in first["references"]}
+        if any((r["kind"], r["digest"]) not in held for r in references):
+            raise AllocationRejected("Unowned media reference")
     observed = []
     for ref in references:
         guard()
@@ -116,4 +124,6 @@ async def observe_media(media, *, object, references, guard, include_allocation=
         second = await _registry_snapshot(media, object, True, guard, include_allocation=include_allocation)
         if first != second:
             raise RecordConflict('Media observation changed')
+    if isinstance(media, PlaneMediaObjects) and store.principal is not None:
+        first["quota"] = {k: v for k, v in first["quota"].items() if k in ("ownerBytes", "ownerObjects")}
     return {**first, 'observed': observed}

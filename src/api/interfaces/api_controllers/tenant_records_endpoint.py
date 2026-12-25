@@ -5,6 +5,7 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from api.storage.media_plane import BrowserQuotaExceeded
 from api.domain.tenant_objects import ObjectInputError, ObjectUnavailable
 from api.domain.tenant_records import MAX_RECORD_BYTES, RecordConflict, TenantRecords, record_key
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
@@ -24,7 +25,8 @@ def records_store(objects=Depends(object_store, scope="request")):
         backend = S3TenantRecords(objects.backend)
     else:
         raise HTTPException(503, "Record storage unavailable")
-    return TenantRecords(objects.tenant, backend)
+    return TenantRecords(objects.tenant, backend, principal=getattr(objects, "principal", None),
+                         budget=getattr(objects, "budget", None))
 
 
 def precondition(request: Request, *, create: bool) -> str | None:
@@ -107,6 +109,8 @@ async def put_record(namespace: str, name: str, request: Request, store=Depends(
                     raise ObjectInputError("Record length differs")
                 record = await store.put(namespace, name, bytes(data), expected)
         return Response(status_code=201 if expected is None else 204, headers=headers(record.revision))
+    except BrowserQuotaExceeded:
+        raise HTTPException(403, "Storage capacity exceeded") from None
     except (ObjectInputError, ObjectUnavailable, RecordConflict, TimeoutError) as exc:
         raise translate(exc) from None
 

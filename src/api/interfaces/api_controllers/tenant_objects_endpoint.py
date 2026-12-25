@@ -11,21 +11,53 @@ from botocore.config import Config
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from api.storage.media_plane import BrowserBudget, BrowserQuotaExceeded
 from api.core.container import get_storage_settings_repository
 from api.domain.tenant_objects import MAX_OBJECT_BYTES, ObjectInputError, ObjectUnavailable, TenantObjects, byte_range
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
-from api.infrastructure.security.storage_session import request_tenant
+from api.infrastructure.security.storage_session import authenticated_tenant
 
 upload_capacity = anyio.CapacityLimiter(8)
 
 router = APIRouter(prefix="/storage/objects", tags=["Tenant objects"])
 
 
+BROWSER_TIMEOUT = 120
+BROWSER_PER_PRINCIPAL = 2
+BROWSER_TOTAL = 16
+_active_browser_requests: dict[str, int] = {}
+
+
+@asynccontextmanager
+async def browser_admission(principal):
+    if principal is None:
+        yield
+        return
+    # Single worker, no await between check and increment. Never enqueue
+    # requests or keep counters for idle principals.
+    held = _active_browser_requests.get(principal, 0)
+    if held >= BROWSER_PER_PRINCIPAL or sum(_active_browser_requests.values()) >= BROWSER_TOTAL:
+        raise HTTPException(429, "Storage busy", headers={"Retry-After": "1", "Cache-Control": "no-store"})
+    _active_browser_requests[principal] = held + 1
+    try:
+        with anyio.fail_after(BROWSER_TIMEOUT):
+            yield
+    except TimeoutError:
+        raise HTTPException(504, "Storage request timed out") from None
+    finally:
+        _active_browser_requests[principal] -= 1
+        if not _active_browser_requests[principal]:
+            del _active_browser_requests[principal]
+
+
 async def object_store(request: Request):
-    tenant = request_tenant(request)
-    async with tenant_backend(tenant) as backend:
-        yield TenantObjects(tenant, backend)
+    tenant = await authenticated_tenant(request)
+    principal = getattr(request.state, "storage_principal", None)
+    # Request-scoped dependency teardown follows the last streamed byte or disconnect.
+    async with browser_admission(principal), tenant_backend(tenant) as backend:
+        budget = BrowserBudget(tenant, principal, backend) if principal is not None else None
+        yield TenantObjects(tenant, backend, principal=principal, budget=budget)
 
 
 @asynccontextmanager
@@ -107,6 +139,8 @@ async def put_object(object_id: str, request: Request, store: TenantObjects = De
             async with upload_capacity:
                 created = await store.put(object_id, int(length), request.stream())
         return Response(status_code=201 if created else 204, headers={"Cache-Control": "no-store", "ETag": f'"{object_id}"'})
+    except BrowserQuotaExceeded:
+        raise HTTPException(403, "Storage capacity exceeded") from None
     except ObjectInputError as exc:
         raise HTTPException(status_code=400, detail="Invalid object bytes or checksum") from exc
     except Exception as exc:

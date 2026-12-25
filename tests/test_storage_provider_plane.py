@@ -102,3 +102,23 @@ async def test_redirects_and_unconfigured_credentials_fail_closed(peer, monkeypa
     with pytest.raises(HTTPException):
         await plane.providers(uuid4(), "active")
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_storage_specific_https_origin_for_providers_and_recovery(peer, monkeypatch):
+    from api.storage import media_plane
+
+    calls, replies = peer
+    monkeypatch.setenv("PLANE_STORAGE_MEDIA_TOKEN", "MEDIA")
+    monkeypatch.setenv("HYPERMESH_PLANE_URL", "http://generic.invalid")
+    monkeypatch.setenv("PLANE_STORAGE_URL", "https://plane.example")
+    replies.extend([httpx.Response(200, json=[]), httpx.Response(200, json={"phase": 0})])
+    assert await plane.providers(uuid4(), "active") == []
+    assert await media_plane.exchange("observe", {}) == {"phase": 0}
+    assert calls[-1].headers["authorization"] == "Bearer MEDIA"
+    monkeypatch.setenv("PLANE_STORAGE_URL", "http://plain.invalid")
+    with pytest.raises(media_plane.ObjectUnavailable):
+        await media_plane.exchange("observe", {})
+    with pytest.raises(HTTPException):
+        await plane.providers(uuid4(), "active")
+    assert len(calls) == 2
