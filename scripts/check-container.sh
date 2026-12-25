@@ -23,7 +23,7 @@ docker save "$image" -o "$scratch/bundle-check.tar"
 python3 scripts/assert-no-source-bundles.py "$scratch/bundle-check.tar"
 [[ "$(docker image inspect "$image" --format '{{.Config.User}}')" = '65532:65532' ]]
 docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I - /usr/share/doc/controlplane-core < scripts/verify_notices.py
-docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I /opt/storage-schema/migrate.py --help >/dev/null
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges "$image" python -I -c 'from pathlib import Path; assert not Path("/opt/storage-schema").exists()'
 docker image inspect "$image" --format '{{json .RootFS.Layers}}' > "$scratch/base-layers.json"
 python3 - "$scratch/base-layers.json" "$scratch/selected-base.json" <<'BASE'
 import json, sys

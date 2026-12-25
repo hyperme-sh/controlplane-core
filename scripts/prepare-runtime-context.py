@@ -43,10 +43,6 @@ def prepare(distribution, output):
         shutil.copyfile(root / "scripts" / name, output / name)
     shutil.copytree(root / ".github/workflows/third-party-notices", output / "notice-supplements")
     (output / "requirements.txt").write_text(public)
-    subprocess.run([
-        sys.executable, str(root / "scripts/prepare-storage-schema.py"),
-        str(root), str(output / "storage-schema"),
-    ], check=True)
     inventory = {p.relative_to(output).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in sorted(output.rglob("*")) if p.is_file()}
     (output / "inventory.json").write_text(json.dumps(inventory, sort_keys=True, indent=2) + "\n")

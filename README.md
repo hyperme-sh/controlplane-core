@@ -392,18 +392,9 @@ The older permission-based storage routes keep their existing contract.
 
 ## Tenant storage process
 
-The runtime image carries `/opt/storage-schema` from the controlplane-db
-version declared in `pyproject.toml`. Context preparation fetches its tag,
-verifies the commit against the normal package lock, and copies the
-storage migrations. It rejects links, duplicate or missing members, and
-oversized content.
-
-Deployment runs `/opt/storage/bin/python -I /opt/storage-schema/migrate.py`
-with `--database-url-file`, `--schema` and `--runtime-role` using the distinct
-restricted schema owner. The service itself uses the runtime role. Startup
-does not apply migrations, create identities or provision provider credentials.
-`/opt/storage-schema/source.json` records the selected source and digest; it
-does not pin a running service channel.
+Plane owns schema changes. The Storage runtime image excludes the legacy
+storage migration bundle. Only the legacy registry qualification job
+prepares that schema for its disposable database.
 
 `api.storage_app:app` is the storage-only ASGI entrypoint for Spanopticon. It
 exposes `/health`, `/api/v1/storage/objects/{object_id}` and the tenant storage
