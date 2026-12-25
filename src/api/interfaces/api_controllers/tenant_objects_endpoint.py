@@ -23,10 +23,39 @@ upload_capacity = anyio.CapacityLimiter(8)
 router = APIRouter(prefix="/storage/objects", tags=["Tenant objects"])
 
 
+BROWSER_TIMEOUT = 120
+BROWSER_PER_PRINCIPAL = 2
+BROWSER_TOTAL = 16
+_active_browser_requests: dict[str, int] = {}
+
+
+@asynccontextmanager
+async def browser_admission(principal):
+    if principal is None:
+        yield
+        return
+    # Single worker, no await between check and increment. Never enqueue
+    # requests or keep counters for idle principals.
+    held = _active_browser_requests.get(principal, 0)
+    if held >= BROWSER_PER_PRINCIPAL or sum(_active_browser_requests.values()) >= BROWSER_TOTAL:
+        raise HTTPException(429, "Storage busy", headers={"Retry-After": "1", "Cache-Control": "no-store"})
+    _active_browser_requests[principal] = held + 1
+    try:
+        with anyio.fail_after(BROWSER_TIMEOUT):
+            yield
+    except TimeoutError:
+        raise HTTPException(504, "Storage request timed out") from None
+    finally:
+        _active_browser_requests[principal] -= 1
+        if not _active_browser_requests[principal]:
+            del _active_browser_requests[principal]
+
+
 async def object_store(request: Request):
     tenant = await authenticated_tenant(request)
-    async with tenant_backend(tenant) as backend:
-        principal = getattr(request.state, "storage_principal", None)
+    principal = getattr(request.state, "storage_principal", None)
+    # Request-scoped dependency teardown follows the last streamed byte or disconnect.
+    async with browser_admission(principal), tenant_backend(tenant) as backend:
         budget = BrowserBudget(tenant, principal, backend) if principal is not None else None
         yield TenantObjects(tenant, backend, principal=principal, budget=budget)
 

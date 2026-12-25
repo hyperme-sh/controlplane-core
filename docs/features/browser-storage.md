@@ -62,3 +62,8 @@ owner and 2048 slots and 256 MiB per tenant. Each conditional record revision
 consumes a new slot, including envelope bytes. An interrupted write stays
 charged. Retrying the same object or record precondition reserves at most the
 largest attempt. A full budget refuses new writes with 403.
+
+Browser requests are admitted before provider configuration or cloud calls.
+Each worker allows two active requests per signed principal and sixteen total,
+with a 120-second deadline covering streaming. A saturated worker responds
+429 with Retry-After. A disconnect or timeout releases the slot.

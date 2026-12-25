@@ -154,3 +154,54 @@ async def test_plane_budget_precedes_provider_writes(browser, monkeypatch):
     slots = [call.args[1]["slot"] for call in approved.await_args_list]
     assert slots[:2] == [item["slot"] for item in attempts]
     assert slots[2] not in slots[:2]
+
+
+@pytest.mark.asyncio
+async def test_fail_fast_before_provider_and_hold_until_stream_completion(browser, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    import httpx
+    from api.interfaces.api_controllers import tenant_objects_endpoint as endpoint
+
+    tenant, owner, request = browser
+    path = "objects/" + "b"*64
+    req = request(path, "storage:objects:read")
+    req.app.include_router(endpoint.router, prefix="/api/v1")
+    started, release = asyncio.Event(), asyncio.Event()
+    opened = []
+    monkeypatch.setattr(endpoint, "BROWSER_PER_PRINCIPAL", 1)
+
+    async def read(*args):
+        started.set()
+        await release.wait()
+        yield b"x"
+
+    @asynccontextmanager
+    async def provider(selected):
+        assert tenant == selected and endpoint._active_browser_requests[owner] == 1
+        opened.append(selected)
+        backend = AzureTenantObjects(SimpleNamespace(url="https://fixture.blob.core.windows.net/media"))
+        backend.head = AsyncMock(return_value=ObjectMetadata(1, "b"*64))
+        backend.read = read
+        yield backend
+
+    monkeypatch.setattr(endpoint, "tenant_backend", provider)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=req.app), base_url="https://unit.invalid",
+                                 headers=dict(req.headers)) as client:
+        first = asyncio.create_task(client.get(req.url.path))
+        try:
+            await asyncio.wait_for(started.wait(), 5)
+            assert (await client.head(req.url.path)).status_code == 429
+            assert opened == [tenant]
+        finally:
+            release.set()
+            result = await first
+        assert result.content == b"x"
+        assert (await client.head(req.url.path)).status_code == 200
+        assert owner not in endpoint._active_browser_requests
+        monkeypatch.setattr(endpoint, "BROWSER_TIMEOUT", 0.001)
+        with pytest.raises(HTTPException) as caught:
+            async with endpoint.browser_admission(owner):
+                await asyncio.sleep(2)
+        assert caught.value.status_code == 504
+        assert owner not in endpoint._active_browser_requests
