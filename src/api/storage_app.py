@@ -34,7 +34,7 @@ app.include_router(administration, prefix='/api/v1')
 app.include_router(records, prefix='/api/v1')
 app.include_router(replays, prefix='/api/v1')
 app.include_router(allocations, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
-app.include_router(group_allocations, prefix='/api/v1', dependencies=[Depends(group_allocation_capacity, scope='request'), Depends(authenticated_tenant)])
+app.include_router(group_allocations, prefix='/api/v1', dependencies=[Depends(group_allocation_capacity), Depends(authenticated_tenant)])
 app.include_router(retirement, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
 
 
@@ -54,7 +54,7 @@ async def health():
     """Process liveness. Provider and Plane failures surface on their operations."""
     return {'status': 'ok'}
 
-app.include_router(observations, prefix='/api/v1', dependencies=[Depends(observation_capacity, scope='request'), Depends(authenticated_tenant)])
+app.include_router(observations, prefix='/api/v1', dependencies=[Depends(observation_capacity), Depends(authenticated_tenant)])
 app.include_router(payloads, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
 
-app.include_router(group_payloads, prefix="/api/v1", dependencies=[Depends(group_payload_capacity, scope="request"), Depends(authenticated_tenant)])
+app.include_router(group_payloads, prefix="/api/v1", dependencies=[Depends(group_payload_capacity), Depends(authenticated_tenant)])
