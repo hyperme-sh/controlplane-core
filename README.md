@@ -414,9 +414,9 @@ storage app's startup function runs.
 
 The process uses `DATABASE_URL` with the storage owner's restricted database
 role. Schema and role provisioning remain in controlplane-db/infra. Every request
-is authenticated before opening its transaction. Object access selects the RLS
-tenant from the bounded API-key JWT; administration selects it from the verified
-current owner. A conflicting or duplicate tenant header is refused. Host and
+is authenticated before opening its transaction. Service access uses the bounded API-key JWT.
+Browser storage uses the fixed edge tenant with verified Keycloak claims.
+Administration selects the tenant from the verified current owner. A conflicting or duplicate tenant header is refused. Host and
 query parameters cannot select database scope. Failed or cancelled requests roll
 back and clear the task-local session. `/health` checks database connectivity
 without returning connection details.
@@ -582,7 +582,8 @@ It does not import existing Blob indexes or activate credentials.
 Private allocation configuration version 2 adds `registryFile` to every issuer
 binding. That owner-readable JSON has `version: 1`, the matching `tenant` and
 `issuer`, `schema`, and an explicit `postgresql+psycopg` `databaseUrl`. It selects
-the PostgreSQL media registry; version 1 retains its existing behavior. Loading
+the PostgreSQL media registry for other tenants. The edge-bound s3r.ch tenant
+requires version 1 and uses the Plane recovery contract for all media metadata. Loading
 configuration opens no connections and creates no state. Each registry connection
 checks that its role cannot bypass tenant isolation or own the three required
 media tables. Missing schemas, tenants or grants refuse operation; installation
@@ -590,7 +591,7 @@ and reconciliation of an existing allocation index must precede selection.
 
 The private payload upload route is
 `PUT /api/v1/storage/media/payloads/{object}/{ciphertext|wrap}/{sha256}`.
-It requires the separate `storage:media:payload:write` service permission,
+It requires the separate `storage:media:payload:write` permission,
 `X-Media-Owner`, a bounded Content-Length, and opaque uncompressed bytes.
 The durable PostgreSQL allocation must already belong to that owner and be
 active. The registry binds the provider location and charges the immutable

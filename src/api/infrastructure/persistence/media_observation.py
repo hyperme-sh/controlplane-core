@@ -124,4 +124,6 @@ async def observe_media(media, *, object, references, guard, include_allocation=
         second = await _registry_snapshot(media, object, True, guard, include_allocation=include_allocation)
         if first != second:
             raise RecordConflict('Media observation changed')
+    if isinstance(media, PlaneMediaObjects) and store.principal is not None:
+        first["quota"] = {k: v for k, v in first["quota"].items() if k in ("ownerBytes", "ownerObjects")}
     return {**first, 'observed': observed}

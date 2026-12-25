@@ -3,6 +3,7 @@ import base64
 from contextlib import asynccontextmanager, aclosing
 from hashlib import sha256
 import os
+import re
 from time import time
 from uuid import UUID
 
@@ -45,6 +46,28 @@ async def exchange(operation, payload):
         raise ObjectUnavailable(UNAVAILABLE) from None
 
 
+def validate_references(row, location):
+    refs = row.get("references")
+    if (type(row.get("phase")) is not int or row["phase"] not in (0, 1, 2)
+            or not isinstance(refs, list) or len(refs) > 129
+            or (refs and (row["phase"] == 2 or not row.get("providerLocation")))
+            or (location and row.get("providerLocation") not in (None, location))):
+        raise ObjectUnavailable(UNAVAILABLE)
+    seen = set()
+    for ref in refs:
+        if not isinstance(ref, dict) or set(ref) != {"kind", "digest", "length"}:
+            raise ObjectUnavailable(UNAVAILABLE)
+        kind, digest, length = ref["kind"], ref["digest"], ref["length"]
+        lower, upper = (33, 64 * 1024 * 1024) if kind == "ciphertext" else (1, 65536)
+        if (kind not in ("ciphertext", "wrap") or not isinstance(digest, str)
+                or not re.fullmatch("[a-f0-9]{64}", digest) or type(length) is not int or not lower <= length <= upper):
+            raise ObjectUnavailable(UNAVAILABLE)
+        identity = (kind, digest if kind == "wrap" else None)
+        if identity in seen:
+            raise ObjectUnavailable(UNAVAILABLE)
+        seen.add(identity)
+
+
 class PlaneRegistry:
     def __init__(self, settings, principal):
         self.tenant, self.issuer, self.source = settings.tenant, settings.issuer, settings.source
@@ -57,6 +80,8 @@ class PlaneRegistry:
         return self
 
     def owner(self, object):
+        if not isinstance(object, str) or not re.fullmatch(r"media_p_[0-9a-f]{192}_[0-9a-f]{32}", object):
+            raise ObjectInputError("Invalid media object")
         raw = bytes.fromhex(object.split("_")[2])
         owner = ".".join(base64.urlsafe_b64encode(chunk).decode("ascii") for chunk in (raw[:48], raw[48:]))
         if (self.principal is not None and self.principal != owner) or owner_key_hex(owner) != raw.hex():
@@ -66,10 +91,9 @@ class PlaneRegistry:
     async def call(self, operation, object, **fields):
         scope = dict(tenant=self.tenant, issuer=self.issuer, source=self.source, object=object, owner=self.owner(object))
         row = await exchange(operation, {**scope, **fields})
-        if (not isinstance(row, dict) or any(row.get(k) != v for k, v in scope.items())
-                or row.get("phase") not in (0, 1, 2) or not isinstance(row.get("references"), list)
-                or len(row["references"]) > 129 or row.get("providerLocation") not in (None, fields.get("location", row.get("providerLocation")))):
+        if not isinstance(row, dict) or any(row.get(k) != v for k, v in scope.items()):
             raise ObjectUnavailable(UNAVAILABLE)
+        validate_references(row, fields.get("location"))
         return row
 
     async def reserve(self, candidate, *, now, before_write):

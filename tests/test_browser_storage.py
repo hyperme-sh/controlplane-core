@@ -11,7 +11,7 @@ import jwt
 import pytest
 
 from api.domain.media_allocation_grant import AllocationRejected, owner_key_hex
-from api.domain.tenant_objects import TenantObjects, ObjectMetadata
+from api.domain.tenant_objects import TenantObjects, ObjectMetadata, ObjectInputError, ObjectUnavailable
 from api.domain.tenant_records import TenantRecords
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
@@ -109,3 +109,8 @@ async def test_plane_recovery_and_private_provider_selection(browser, monkeypatc
     with pytest.raises(AllocationRejected):
         await observe_media(media, object=obj, references=[dict(kind="wrap", digest="f"*64)], guard=lambda: None)
     media.backend.head.assert_awaited_once()
+    with pytest.raises(ObjectInputError):
+        await media.begin(b"", object="malformed", owner=owner, command="x", cancel=lambda: None)
+    ref["length"] = 1 << 30
+    with pytest.raises(ObjectUnavailable):
+        await media.ciphertext_reference(object=obj, guard=lambda: None)
