@@ -24,6 +24,10 @@ def plane_tenant(tenant):
     return str(tenant) == os.getenv("S3RCH_SPANOPTICON_TENANT_ID")
 
 
+class MissingAllocation(AllocationRejected):
+    """Plane authenticated the recovery domain but found no matching object."""
+
+
 async def exchange(operation, payload):
     token = os.getenv("PLANE_STORAGE_MEDIA_TOKEN", "").strip()
     try:
@@ -36,6 +40,8 @@ async def exchange(operation, payload):
             response = await client.post(target, json=payload, headers={"Authorization": "Bearer " + token})
         if response.status_code == 409:
             raise RecordConflict("Media state changed")
+        if response.status_code == 404 and response.json() == {"detail": "Missing allocation"}:
+            raise MissingAllocation("Missing allocation")
         if response.status_code in (403, 404):
             raise AllocationRejected("Media access refused")
         if response.status_code != 200:
