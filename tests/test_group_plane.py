@@ -132,3 +132,93 @@ async def test_observation_distinguishes_missing_from_denied(settings, issuer, m
         with pytest.raises(expected) as error:
             await registry.call("observe", issuer[0].set_id, location="0"*64)
         assert type(error.value) is expected
+
+
+def test_reject_legacy_registry_without_opening_it(issuer, grant, monkeypatch):
+    scope, _, _, _, key, *_ = issuer
+    value = configuration(scope, key, grant[1])
+    value["version"] = 2
+    value["bindings"][0]["registryFile"] = "/legacy"
+    opened = []
+
+    def read(path):
+        opened.append(path)
+        return value
+
+    monkeypatch.setattr("api.infrastructure.security.group_allocation_settings.private_json", read)
+    with pytest.raises(ValueError, match="Invalid private group"):
+        load_issuers({"STORAGE_GROUP_ALLOCATION_FILE": "/issuer"})
+    assert opened == ["/issuer"]
+    with pytest.raises(ObjectUnavailable):
+        group_plane.GroupRegistry(SimpleNamespace(plane=False))
+    with pytest.raises(group_plane.ObjectInputError):
+        group_plane.owner("invalid")
+
+
+@pytest.mark.asyncio
+async def test_reject_invalid_plane_references(settings, issuer, monkeypatch):
+    registry = group_plane.GroupRegistry(settings)
+    ref = dict(kind="wrap", digest="a"*64, length=10)
+    for refs in (None, [ref, ref], [dict(ref, length=0)], [dict(ref, kind="media")]):
+        async def exchange(operation, payload):
+            return dict(payload, phase=0, references=refs, providerLocation="a"*64)
+
+        monkeypatch.setattr(media_plane, "exchange", exchange)
+        with pytest.raises(ObjectUnavailable):
+            await registry.call("observe", issuer[0].set_id, location="a"*64)
+
+
+@pytest.mark.asyncio
+async def test_wrap_validation_and_provider_failures(settings, issuer):
+    scope = issuer[0]
+    state = SimpleNamespace(group_allocation_issuers={scope.tenant: settings})
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    backend = AzureTenantObjects(SimpleNamespace(url="https://fixture.invalid/groups"))
+    wraps = group_objects_service(request, SimpleNamespace(tenant=UUID(scope.tenant), backend=backend))
+    digest = sha256(b"wrap").hexdigest()
+    ref = dict(kind="wrap", digest=digest, length=4)
+    held = dict(owner=scope.owner, references=[ref])
+    metadata = group_plane.ObjectMetadata(4, digest)
+    args = dict(object=scope.set_id, digest=digest, guard=lambda: None)
+
+    async def chunks(data):
+        yield data
+
+    async def upload(data=b"wrap", size=4):
+        return await wraps.put(**args, owner=scope.owner, chunks=chunks(data), size=size)
+
+    async def read():
+        async with wraps.open(**args):
+            pytest.fail("Unexpected wrap delivery")
+
+    for data, size in ((b"", 0), (b"large", 4), (b"oops", 4)):
+        with pytest.raises(group_plane.ObjectInputError):
+            await upload(data, size)
+    wraps.store.call = AsyncMock(return_value=dict(owner=scope.owner, references=[]))
+    wraps.backend.head = AsyncMock(return_value=None)
+    with pytest.raises(AllocationRejected):
+        await read()
+    with pytest.raises(RecordConflict):
+        await upload()
+    wraps.store.call.return_value = held
+    wraps.backend.put = AsyncMock(return_value=False)
+    with pytest.raises(ObjectUnavailable):
+        await upload()
+    with pytest.raises(ObjectUnavailable):
+        await read()
+    wraps.backend.head.return_value = group_plane.ObjectMetadata(3, digest)
+    with pytest.raises(ObjectUnavailable):
+        await upload()
+    wraps.backend.head.return_value = metadata
+    assert await upload() is False
+    for data in (b"large", b"oops"):
+        wraps.backend.read = lambda *args: chunks(data)
+        with pytest.raises(ObjectUnavailable):
+            await read()
+    changed = dict(owner=scope.owner, references=[dict(ref, length=3)])
+    wraps.store.call.side_effect = [held, held, changed, held, changed]
+    with pytest.raises(RecordConflict):
+        await upload()
+    wraps.backend.read = lambda *args: chunks(b"wrap")
+    with pytest.raises(RecordConflict):
+        await read()

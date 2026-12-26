@@ -32,7 +32,7 @@ def owner(set_id):
 
 class GroupRegistry:
     def __init__(self, settings):
-        if not settings.plane or settings.registry is not None:
+        if not settings.plane:
             raise ObjectUnavailable("Plane group binding required")
         self.tenant = _uuid(settings.tenant)
         self.issuer = _uuid(settings.issuer)
