@@ -16,7 +16,6 @@ RUN /opt/storage/bin/python -I -c "from api.storage_app import app; assert app.r
 
 FROM python:3.15-alpine
 COPY --from=build /opt/storage /opt/storage
-COPY storage-schema/ /opt/storage-schema/
 COPY --from=build /build/legal /usr/share/doc/controlplane-core
 ENV PATH=/opt/storage/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ARG GIT_SHA

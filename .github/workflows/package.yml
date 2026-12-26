@@ -53,10 +53,9 @@ jobs:
           TEST_EVIDENCE_DIR="$TEST_EVIDENCE_DIR"
           TEST_DATABASE_URL="$TEST_DATABASE_URL"
           bash scripts/check-package.sh --contracts
-      - name: Qualify storage-only runtime against the job database
+      - name: Qualify storage-only runtime without database access
         env:
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
-          STORAGE_TEST_DATABASE_URL: postgresql+psycopg://postgres:package-test-only@host.docker.internal:${{ job.services.postgres.ports['5432'] }}/postgres
         run: bash scripts/check-container.sh
       - name: Advance moving TEST from qualified current main
         id: registry

@@ -15,41 +15,30 @@ def request(path='/api/v1/storage/objects/'+'a'*64, headers=None, method='GET'):
 
 @pytest.fixture
 def db(monkeypatch):
-    session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock(), execute=AsyncMock())
-    context = AsyncMock()
-    context.__aenter__.return_value = session
-    maker = Mock(return_value=context)
-    monkeypatch.setattr(runtime, 'get_session_maker', lambda: maker)
-    set_session, reset, guc = Mock(return_value='token'), Mock(), AsyncMock()
-    monkeypatch.setattr(runtime, 'set_db_session', set_session)
-    monkeypatch.setattr(runtime, 'reset_db_session', reset)
-    monkeypatch.setattr(runtime, 'set_current_tenant_id_guc', guc)
+    from api.infrastructure.persistence import db_session
+    maker = Mock(side_effect=AssertionError("Unexpected ambient database session"))
+    monkeypatch.setattr(db_session, 'get_session_maker', maker)
     tenant = uuid4()
     verify = Mock(return_value=tenant)
     monkeypatch.setattr(sessions, 'storage_session', verify)
-    return SimpleNamespace(session=session,maker=maker,reset=reset,guc=guc,tenant=tenant,verify=verify)
+    return SimpleNamespace(maker=maker,tenant=tenant,verify=verify)
 
 
 @pytest.mark.parametrize('method,operation',[('GET','read'),('HEAD','read'),('PUT','write'),('DELETE','delete')])
 @pytest.mark.parametrize('records',[False,True,'access'])
 @pytest.mark.asyncio
-async def test_object_session_uses_signed_tenant_not_host_or_query(db,method,operation,records):
+async def test_object_authentication_uses_signed_tenant_not_host_or_query(db,method,operation,records):
     req=request(('/api/v1/storage/records/cache/feed' + ('/access' if records == 'access' else '')) if records else '/api/v1/storage/objects/'+'a'*64,method=method)
     req.scope['query_string']=b'tenant_id=another'
-    flow=runtime.request_database(req)
-    await anext(flow)
+    assert await runtime.authenticated_tenant(req) == db.tenant
     db.verify.assert_called_once_with('unit','records.'+operation if records else operation)
-    db.guc.assert_awaited_once_with(db.session,db.tenant)
-    with pytest.raises(StopAsyncIteration): await anext(flow)
-    db.session.commit.assert_awaited_once()
-    db.session.rollback.assert_not_awaited()
-    db.reset.assert_called_once_with('token')
+    db.maker.assert_not_called()
 
 
 @pytest.mark.parametrize('headers', [[],[(b'authorization',b'Basic unit')],[(b'authorization',b'Bearer a b')],[(b'authorization',b'Bearer a'),(b'authorization',b'Bearer b')]])
 @pytest.mark.asyncio
 async def test_missing_or_ambiguous_authorization_never_opens_database(db,headers):
-    with pytest.raises(HTTPException): await anext(runtime.request_database(request(headers=headers)))
+    with pytest.raises(HTTPException): await runtime.authenticated_tenant(request(headers=headers))
     db.maker.assert_not_called()
 
 
@@ -57,13 +46,10 @@ async def test_missing_or_ambiguous_authorization_never_opens_database(db,header
 async def test_mismatched_or_duplicate_tenant_header_is_denied(db):
     for headers in [[(b'x-tenant-id',str(uuid4()).encode())],[(b'x-tenant-id',str(db.tenant).encode())]*2]:
         with pytest.raises(HTTPException):
-            await anext(runtime.request_database(request(headers=[(b'authorization',b'Bearer unit'),*headers])))
+            await runtime.authenticated_tenant(request(headers=[(b'authorization',b'Bearer unit'),*headers]))
+    valid = request(headers=[(b'authorization',b'Bearer unit'),(b'x-tenant-id',str(db.tenant).encode())])
+    assert await runtime.authenticated_tenant(valid) == db.tenant
     db.maker.assert_not_called()
-    flow=runtime.request_database(request(headers=[(b'authorization',b'Bearer unit'),(b'x-tenant-id',str(db.tenant).encode())]))
-    await anext(flow)
-    await flow.aclose()
-    db.session.rollback.assert_awaited_once()
-    db.reset.assert_called_once_with('token')
 
 
 @pytest.mark.parametrize("method,path", [
@@ -108,23 +94,15 @@ async def test_revoked_owner_never_opens_database(db):
 
 
 @pytest.mark.asyncio
-async def test_health_hides_database_details(db):
-    assert await runtime.health()=={'status':'ok'}
-    db.session.execute.side_effect=RuntimeError('private database details')
-    with pytest.raises(HTTPException) as caught: await runtime.health()
-    assert caught.value.status_code==503
-    assert 'private' not in caught.value.detail
-
-
-@pytest.mark.asyncio
-async def test_startup_only_installs_session_and_disposes_engine(monkeypatch):
-    engine=SimpleNamespace(dispose=AsyncMock())
-    monkeypatch.setattr(runtime,'create_async_engine',Mock(return_value=engine))
-    monkeypatch.setattr(runtime,'async_sessionmaker',Mock(return_value='maker'))
-    configured=Mock()
-    monkeypatch.setattr(runtime,'configure_session_maker',configured)
-    async with runtime.startup(runtime.app): configured.assert_called_once_with('maker')
-    engine.dispose.assert_awaited_once()
+async def test_storage_starts_and_reports_liveness_without_a_pool(monkeypatch, db):
+    from api.infrastructure.persistence import db_session
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    configure = Mock(side_effect=AssertionError("Unexpected pool configuration"))
+    monkeypatch.setattr(db_session, "configure_session_maker", configure)
+    async with runtime.startup(runtime.app):
+        assert await runtime.health() == {"status": "ok"}
+    configure.assert_not_called()
+    db.maker.assert_not_called()
 
 
 def test_only_storage_and_health_routes_are_exposed():
@@ -155,7 +133,7 @@ async def test_admin_uses_plane_without_local_transaction(db,failure,status):
 
 
 @pytest.mark.asyncio
-async def test_observer_capacity_refuses_before_database_and_releases(db, monkeypatch):
+async def test_observer_capacity_refuses_before_authentication_and_releases(db, monkeypatch):
     import anyio
     import httpx
     from api.interfaces.api_controllers import media_observation_endpoint as endpoint
@@ -179,7 +157,7 @@ async def test_observer_capacity_refuses_before_database_and_releases(db, monkey
             response = await client.post('/api/v1/storage/media/observe', json=body, headers={'authorization':'Bearer unit'})
             assert response.status_code == 200
             assert limiter.borrowed_tokens == 1
-            db.maker.assert_called_once()
+            db.maker.assert_not_called()
             response = await client.post('/api/v1/storage/media/observe', json={})
             assert response.status_code == 401
             assert limiter.borrowed_tokens == 1
@@ -189,27 +167,27 @@ async def test_observer_capacity_refuses_before_database_and_releases(db, monkey
 
 
 @pytest.mark.asyncio
-async def test_group_admission_is_before_database_setup(monkeypatch):
+async def test_group_admission_is_before_authentication_setup(monkeypatch):
     import httpx
     from api.interfaces.api_controllers import group_allocation_endpoint as endpoint
     calls=[]
-    async def database():
+    async def authentication():
         assert endpoint.capacity.borrowed_tokens==1
-        calls.append('database')
+        calls.append('authentication')
         yield
     async def provider():
         assert endpoint.capacity.borrowed_tokens==1
         calls.append('provider')
         return SimpleNamespace(tenant=uuid4(),backend=None)
     monkeypatch.setattr(runtime.app.state,'group_allocation_issuers',{},raising=False)
-    runtime.app.dependency_overrides[runtime.request_database]=database
+    runtime.app.dependency_overrides[runtime.authenticated_tenant]=authentication
     runtime.app.dependency_overrides[endpoint.records_store]=provider
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=runtime.app),base_url='http://unit') as client:
             response=await client.post('/api/v1/storage/group-allocations/issue',json={})
         assert response.status_code==503
-        assert calls==['database','provider']
+        assert calls==['authentication','provider']
         assert endpoint.capacity.borrowed_tokens==0
     finally:
-        runtime.app.dependency_overrides.pop(runtime.request_database,None)
+        runtime.app.dependency_overrides.pop(runtime.authenticated_tenant,None)
         runtime.app.dependency_overrides.pop(endpoint.records_store,None)

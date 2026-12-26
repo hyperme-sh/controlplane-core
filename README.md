@@ -392,18 +392,9 @@ The older permission-based storage routes keep their existing contract.
 
 ## Tenant storage process
 
-The runtime image carries `/opt/storage-schema` from the controlplane-db
-version declared in `pyproject.toml`. Context preparation fetches its tag,
-verifies the commit against the normal package lock, and copies the
-storage migrations. It rejects links, duplicate or missing members, and
-oversized content.
-
-Deployment runs `/opt/storage/bin/python -I /opt/storage-schema/migrate.py`
-with `--database-url-file`, `--schema` and `--runtime-role` using the distinct
-restricted schema owner. The service itself uses the runtime role. Startup
-does not apply migrations, create identities or provision provider credentials.
-`/opt/storage-schema/source.json` records the selected source and digest; it
-does not pin a running service channel.
+Plane owns schema changes. The Storage runtime image excludes the legacy
+storage migration bundle. Only the legacy registry qualification job
+prepares that schema for its disposable database.
 
 `api.storage_app:app` is the storage-only ASGI entrypoint for Spanopticon. It
 exposes `/health`, `/api/v1/storage/objects/{object_id}` and the tenant storage
@@ -412,14 +403,17 @@ start event workers, or expose its account/operator routes. Importing the packag
 still constructs the historical application for compatibility; only the selected
 storage app's startup function runs.
 
-The process uses `DATABASE_URL` with the storage owner's restricted database
-role. Schema and role provisioning remain in controlplane-db/infra. Every request
-is authenticated before opening its transaction. Service access uses the bounded API-key JWT.
-Browser storage uses the fixed edge tenant with verified Keycloak claims.
-Administration selects the tenant from the verified current owner. A conflicting or duplicate tenant header is refused. Host and
-query parameters cannot select database scope. Failed or cancelled requests roll
-back and clear the task-local session. `/health` checks database connectivity
-without returning connection details.
+The standalone process starts without `DATABASE_URL` or a request-wide
+database session. Its `/health` endpoint reports process liveness. Plane,
+registry and provider availability are checked by the operations that use them.
+Provider settings come from Plane. Legacy version 2 registry bindings still
+open their own restricted connections, and the compatibility application
+still configures its own pool.
+
+Service access uses the bounded API-key JWT. Browser storage uses the fixed
+edge tenant with verified Keycloak claims. Administration selects the tenant
+from the verified current owner. Conflicting or duplicate tenant headers
+are refused. Host and query parameters cannot select tenant scope.
 
 The existing API-key exchange secret and `USER_SERVICE_URL`/optional
 `USER_SERVICE_CA_FILE` configure the authentication contracts described above.

@@ -1,21 +1,11 @@
 """Narrow Spanopticon tenant storage process; no monolith startup or seeding."""
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from controlplane_api.exceptions import ApiBaseException, NotFoundException, ConflictException, UnauthorizedException, InvalidOperationException
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from controlplane_api.config import settings
 from controlplane_api.version import router as version_router
-from controlplane_db.session import normalize_database_url
-from api.infrastructure.persistence.db_session import (
-    configure_session_maker, get_session_maker, reset_db_session, set_db_session,
-)
-from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
 from api.infrastructure.security.storage_session import authenticated_tenant
-from api.storage.media_plane import plane_tenant
 from api.interfaces.api_controllers.tenant_objects_endpoint import router as objects
 from api.interfaces.api_controllers.tenant_storage_admin_endpoint import router as administration
 from api.interfaces.api_controllers.tenant_records_endpoint import router as records
@@ -34,30 +24,7 @@ from api.interfaces.api_controllers.media_observation_endpoint import router as 
 async def startup(app: FastAPI):
     app.state.media_allocation_issuers = load_issuers()
     app.state.group_allocation_issuers = load_group_issuers()
-    engine = create_async_engine(normalize_database_url(settings.database_url))
-    configure_session_maker(async_sessionmaker(engine, expire_on_commit=False, autoflush=False))
-    try:
-        yield
-    finally:
-        await engine.dispose()
-
-
-async def request_database(request: Request):
-    tenant = await authenticated_tenant(request)
-    if plane_tenant(tenant) and request.url.path.startswith(("/api/v1/storage/media/", "/api/v1/storage/allocations/")):
-        yield
-        return
-    async with get_session_maker()() as session:
-        token = set_db_session(session)
-        try:
-            await set_current_tenant_id_guc(session, tenant)
-            yield
-            await session.commit()
-        except BaseException:
-            await session.rollback()
-            raise
-        finally:
-            reset_db_session(token)
+    yield
 
 
 app = FastAPI(title='Spanopticon tenant storage', lifespan=startup, docs_url=None, redoc_url=None, openapi_url=None)
@@ -66,9 +33,9 @@ app.include_router(objects, prefix='/api/v1')
 app.include_router(administration, prefix='/api/v1')
 app.include_router(records, prefix='/api/v1')
 app.include_router(replays, prefix='/api/v1')
-app.include_router(allocations, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
-app.include_router(group_allocations, prefix='/api/v1', dependencies=[Depends(group_allocation_capacity, scope='request'), Depends(request_database, scope='request')])
-app.include_router(retirement, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
+app.include_router(allocations, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
+app.include_router(group_allocations, prefix='/api/v1', dependencies=[Depends(group_allocation_capacity), Depends(authenticated_tenant)])
+app.include_router(retirement, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
 
 
 @app.exception_handler(ApiBaseException)
@@ -84,14 +51,10 @@ async def storage_error(request: Request, error: ApiBaseException):
 
 @app.get('/health')
 async def health():
-    try:
-        async with get_session_maker()() as session:
-            await session.execute(text('SELECT 1'))
-    except Exception:
-        raise HTTPException(503, 'Storage database unavailable') from None
+    """Process liveness. Provider and Plane failures surface on their operations."""
     return {'status': 'ok'}
 
-app.include_router(observations, prefix='/api/v1', dependencies=[Depends(observation_capacity, scope='request'), Depends(request_database, scope='request')])
-app.include_router(payloads, prefix='/api/v1', dependencies=[Depends(request_database, scope='request')])
+app.include_router(observations, prefix='/api/v1', dependencies=[Depends(observation_capacity), Depends(authenticated_tenant)])
+app.include_router(payloads, prefix='/api/v1', dependencies=[Depends(authenticated_tenant)])
 
-app.include_router(group_payloads, prefix="/api/v1", dependencies=[Depends(group_payload_capacity, scope="request"), Depends(request_database, scope="request")])
+app.include_router(group_payloads, prefix="/api/v1", dependencies=[Depends(group_payload_capacity), Depends(authenticated_tenant)])
