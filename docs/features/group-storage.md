@@ -15,5 +15,8 @@ provider, size and digest before returning bytes. Both recheck active state
 after provider access. Equal bytes in distinct sets have separate keys under
 [the retirement contract](https://github.com/hyperme-sh/plane/pull/72).
 A failure never selects another registry. No browser permission, public
-retirement endpoint or deployed configuration changes here. Versions 1 and 2
-retain provider and PostgreSQL behavior respectively during migration.
+retirement endpoint or deployed configuration changes here. Version 1
+retains provider-only allocation and cannot serve wraps. Version 2 is
+rejected before any registry file is read. A deployment still using version
+2 must remain on its previous build until the Plane prerequisites above
+are met and its configuration is replaced.

@@ -106,7 +106,7 @@ or 0600. Provider credentials never appear in command arguments or output.
 
 Provider administration, experiment configuration, object, record and replay
 requests use Plane for provider settings without opening a local database
-session. The standalone process does not start a Storage pool. Legacy version 2
+session. The standalone process does not start a Storage pool. Legacy version 2 media
 registry bindings open restricted connections on demand.
 
 Plane requires an active tenant and owns the transaction. The runtime uses
@@ -407,7 +407,7 @@ storage app's startup function runs.
 The standalone process starts without `DATABASE_URL` or a request-wide
 database session. Its `/health` endpoint reports process liveness. Plane,
 registry and provider availability are checked by the operations that use them.
-Provider settings come from Plane. Legacy version 2 registry bindings still
+Provider settings come from Plane. Legacy version 2 media registry bindings still
 open their own restricted connections, and the compatibility application
 still configures its own pool.
 
@@ -645,19 +645,9 @@ refund counter. No observer credential is provisioned or activated by this chang
 [Group allocation version 3](docs/features/group-storage.md) uses Plane for
 allocation and wrap metadata with no registry file or local database.
 
-Group allocation PostgreSQL configuration uses version 2 of
-`STORAGE_GROUP_ALLOCATION_FILE`, adding a private `registryFile` to every
-binding. The registry file has version 1, the same tenant and issuer, a schema,
-and a `postgresql+psycopg` database URL. Version 1 issuer configurations retain
-provider CAS behavior. Missing schema or tenant state is refused; runtime code
-never installs tables or initializes a replacement registry. Group mutations
-require READ COMMITTED and a restricted role with forced tenant RLS.
-
-The independent group tables come from controlplane-db #50. CI covers original
-allocation replay, permanent scope and retirement, concurrent source claims,
-quota serialization and authorization-guard rollback. This change configures no
-deployed provider or credentials and does not enable group wrap delivery.
-
+Group allocation configuration version 3 uses [Plane](docs/features/group-storage.md).
+Version 1 retains provider CAS for allocation only. Version 2 and registry files
+are rejected at startup. Wrap operations require a version 3 binding.
 
 Group wrap provider adapters accept only `tenant-group/v1/<tenant>/<group-hash>/wrap/<digest>`
 keys and encrypted bodies of 1–65536 bytes. Media and generic object keys are
@@ -674,17 +664,13 @@ never erase another group's newly uploaded copy.
 The durable group wrap store commits a bounded reference before provider writes
 and retains quota after uncertain failures. Reads require an active allocation,
 its permanent provider binding and the exact digest/length reference, then verify
-the complete bytes before yielding them. Cleanup holds the same tenant lock,
-uses group-specific provider keys and requires a previously stored retirement command.
-Callers must authenticate current protected group authority before using this
-internal adapter; it does not grant membership or expose a public delivery route.
-The CI contracts use controlplane-db #51 and test recovery, provider changes and
-isolated group cleanup without installing any deployed schema.
+the complete bytes before yielding them. Plane owns reference state and retirement.
+Storage checks active state again after provider access.
 
 
 Private group wrap transport uses `/api/v1/storage/groups/wraps/<set>/<digest>`
 with separate `storage:groups:wraps:read` and `storage:groups:wraps:write` service
-scopes. Requests are admitted before database/provider setup and limited to four
+scopes. Requests are admitted before Plane/provider setup and limited to four
 concurrent operations, eight seconds and 64 KiB. Uploads require the allocated
 owner; downloads return only verified bytes from the durable group store. The
 calling ACL service must still enforce current member authority and its final
