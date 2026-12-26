@@ -42,17 +42,20 @@ async def test_bounded_http_and_exact_command_no_automatic_retry():
         assert service.retire.await_count==6
 
 
-def test_service_refuses_absent_registry_and_only_wraps_configured_provider():
+def test_service_refuses_absent_registry_and_only_wraps_configured_provider(monkeypatch):
     tenant=UUID(int=1);app=FastAPI();request=Request({'type':'http','app':app})
     objects=SimpleNamespace(tenant=tenant,backend=AzureTenantObjects(SimpleNamespace(url="https://fixture.blob.core.windows.net/media")))
     with pytest.raises(HTTPException):endpoint.retirement_service(request,objects)
     settings=SimpleNamespace(registry=None);app.state.media_allocation_issuers={str(tenant):settings}
     with pytest.raises(HTTPException):endpoint.retirement_service(request,objects)
-    store=SimpleNamespace(schema='storage_owner',tenant=str(tenant),issuer=str(UUID(int=2)))
-    settings.registry=SimpleNamespace(store=lambda **kwargs:store);settings.source=str(UUID(int=3))
+    monkeypatch.setenv("S3RCH_SPANOPTICON_TENANT_ID",str(tenant))
+    settings.tenant=str(tenant)
+    settings.issuer=str(UUID(int=2))
+    settings.source=str(UUID(int=3))
     settings.request_keys={'source':Ed25519PrivateKey.generate().public_key()}
     service=endpoint.retirement_service(request,objects)
-    assert service.authority.store is service.objects.store is store
+    assert service.authority.store is service.objects.store
+    assert isinstance(service.objects.store,endpoint.PlaneRegistry)
     assert service.objects.backend.container is objects.backend.container
     objects.backend=S3TenantObjects(SimpleNamespace(meta=SimpleNamespace(endpoint_url='https://s3.example')),'bucket',region='region',access_key='fixture',secret_key='fixture')
     assert endpoint.retirement_service(request,objects).objects.backend.bucket=='bucket'

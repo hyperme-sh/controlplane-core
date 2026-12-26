@@ -1,8 +1,7 @@
-"""Narrow source-authenticated retirement transport for PostgreSQL media."""
+"""Narrow source-authenticated retirement transport for Plane-backed media."""
 import base64
 import binascii
 import json
-import time
 from api.storage.media_plane import PlaneRegistry, PlaneMediaObjects, plane_tenant
 
 import anyio
@@ -12,8 +11,6 @@ from api.domain.media_allocation_grant import AllocationRejected,_unique
 from api.domain.media_retirement import MediaRetirement
 from api.domain.tenant_objects import ObjectInputError,ObjectUnavailable
 from api.domain.tenant_records import RecordConflict
-from api.infrastructure.persistence.media_retirement_postgres import PostgresMediaRetirement
-from api.infrastructure.persistence.media_object_postgres import PostgresMediaObjects
 from api.infrastructure.externals.media_retirement_backend import AzureMediaObjects,S3MediaObjects
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
@@ -26,8 +23,7 @@ PRIVATE={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 
 def media_objects_service(request:Request,objects=Depends(object_store,scope='request')):
     settings=getattr(request.app.state,'media_allocation_issuers',{}).get(str(objects.tenant))
-    use_plane = plane_tenant(objects.tenant)
-    if settings is None or (settings.registry is None) != use_plane:
+    if settings is None or not plane_tenant(objects.tenant) or settings.registry is not None:
         raise HTTPException(503,'Media retirement unavailable',headers=PRIVATE)
     existing=objects.backend
     if isinstance(existing,AzureTenantObjects):backend=AzureMediaObjects(existing.container)
@@ -35,20 +31,13 @@ def media_objects_service(request:Request,objects=Depends(object_store,scope='re
         backend=S3MediaObjects(existing.client,existing.bucket,region=existing.region,
             access_key=existing.credentials.access_key,secret_key=existing.credentials.secret_key)
     else:raise HTTPException(503,'Media retirement unavailable',headers=PRIVATE)
-    if use_plane:
-        registry = PlaneRegistry(settings, getattr(request.state, "storage_principal", None))
-        return PlaneMediaObjects(registry, backend)
-    store=settings.registry.store(require_locations=True)
-    return PostgresMediaObjects(store,backend)
+    registry = PlaneRegistry(settings, getattr(request.state, "storage_principal", None))
+    return PlaneMediaObjects(registry, backend)
 
 
 def retirement_service(request:Request,objects=Depends(object_store,scope='request')):
     media=media_objects_service(request,objects)
-    if isinstance(media, PlaneMediaObjects):
-        return MediaRetirement(media, media)
-    settings=request.app.state.media_allocation_issuers[str(objects.tenant)]
-    authority=PostgresMediaRetirement(media.store,source=settings.source,request_keys=settings.request_keys,clock=lambda:int(time.time()))
-    return MediaRetirement(authority,media)
+    return MediaRetirement(media, media)
 
 
 @router.post('/retire')
