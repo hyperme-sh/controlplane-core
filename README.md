@@ -106,7 +106,8 @@ or 0600. Provider credentials never appear in command arguments or output.
 
 Provider administration, experiment configuration, object, record and replay
 requests use Plane for provider settings without opening a local database
-session. Media and group operations still require the Storage pool at startup.
+session. The standalone process does not start a Storage pool. Legacy version 2
+registry bindings open restricted connections on demand.
 
 Plane requires an active tenant and owns the transaction. The runtime uses
 `PLANE_STORAGE_READ_TOKEN` for active credentials and `PLANE_STORAGE_ADMIN_TOKEN`
@@ -640,6 +641,9 @@ an HTTP cleanup success alone does not prove terminal cleanup. Snapshots of quot
 can include unrelated activity and must not be treated as an isolated per-run
 refund counter. No observer credential is provisioned or activated by this change.
 
+
+[Group allocation version 3](docs/features/group-storage.md) uses Plane for
+allocation and wrap metadata with no registry file or local database.
 
 Group allocation PostgreSQL configuration uses version 2 of
 `STORAGE_GROUP_ALLOCATION_FILE`, adding a private `registryFile` to every
