@@ -106,8 +106,7 @@ or 0600. Provider credentials never appear in command arguments or output.
 
 Provider administration, experiment configuration, object, record and replay
 requests use Plane for provider settings without opening a local database
-session. The standalone process does not start a Storage pool. Legacy version 2 media
-registry bindings open restricted connections on demand.
+session. The standalone process does not start a Storage pool.
 
 Plane requires an active tenant and owns the transaction. The runtime uses
 `PLANE_STORAGE_READ_TOKEN` for active credentials and `PLANE_STORAGE_ADMIN_TOKEN`
@@ -394,8 +393,7 @@ The older permission-based storage routes keep their existing contract.
 ## Tenant storage process
 
 Plane owns schema changes. The Storage runtime image excludes the legacy
-storage migration bundle. Only the legacy registry qualification job
-prepares that schema for its disposable database.
+storage migration bundle.
 
 `api.storage_app:app` is the storage-only ASGI entrypoint for Spanopticon. It
 exposes `/health`, `/api/v1/storage/objects/{object_id}` and the tenant storage
@@ -407,9 +405,7 @@ storage app's startup function runs.
 The standalone process starts without `DATABASE_URL` or a request-wide
 database session. Its `/health` endpoint reports process liveness. Plane,
 registry and provider availability are checked by the operations that use them.
-Provider settings come from Plane. Legacy version 2 media registry bindings still
-open their own restricted connections, and the compatibility application
-still configures its own pool.
+Provider settings come from Plane. The compatibility application still configures its own pool.
 
 Service access uses the bounded API-key JWT. Browser storage uses the fixed
 edge tenant with verified Keycloak claims. Administration selects the tenant
@@ -517,28 +513,10 @@ object-byte access nor access to cache/recovery/fixture records. The cache-only
 `/access` delegation endpoint refuses media records. These service scopes do not
 replace application-level current reader grants or encryption.
 
-### PostgreSQL media allocation adapter
+### Plane media allocation
 
-`PostgresAllocationStore` consumes the additive storage-media schema owned by
-controlplane-db. It preserves the original allocation on a same-scope retry,
-serializes tenant quota decisions with the tenant row lock, and refuses any
-object whose retirement has begun. Completed retirement stops charging allocation
-quota while the object binding and allocation identifier remain permanent.
-
-The adapter is not selected by runtime configuration yet. It creates no schema,
-tenant, source binding, or credentials, and does not import the existing Blob
-registry. Deployment must prepare/import the schema and coordinate the dedicated
-media write/cleanup API before changing the issuer store. Provider deletion and
-byte quota reclamation are separate consumers of the retirement state.
-
-`RetirementRequestSigner` and `PostgresMediaRetirement` define a separate,
-source-signed retirement command. The source must first verify the owner's
-accepted deletion and its independent checkpoint. Storage fixes the trusted
-issuer/tenant/source and key set, verifies the short-lived command, matches the
-original allocation, and atomically moves it into retiring state. Retries retain
-the same permanent command. Retiring objects still consume quota; this adapter
-neither deletes provider bytes nor marks cleanup complete. No HTTP route or
-runtime binding is enabled by these components.
+See [media registry configuration](docs/features/media-storage.md) for
+tenant selection, source authorization and retirement.
 
 ### Media provider retirement
 
@@ -561,36 +539,11 @@ does not qualify a live provider. The Azure behavior follows
 and [soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview);
 S3 create-only writes use [conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html).
 
-`PostgresMediaObjects` coordinates the dedicated provider adapters with durable
-references. A reference commits before uploading bytes; an unknown write result
-keeps its cleanup target and quota. Writes then take the tenant lock again and
-refuse retirement. Cleanup accepts only the command already stored in phase 1,
-loads digests from protected metadata, preserves references shared with other
-objects, confirms provider retirement, and commits reference removal plus phase 2
-atomically. A repeated completed cleanup changes nothing. The object/allocation
-binding remains permanent.
-
-Ciphertext retains the product limits of eight objects and 64 MiB per owner,
-256 MiB per tenant; wrap references are separately bounded to 128 per object
-and 64 KiB each. Quota remains charged for failed uploads and pending cleanup.
-This coordinator is not selected by runtime configuration and exposes no route.
-It does not import existing Blob indexes or activate credentials.
-
-Private allocation configuration version 2 adds `registryFile` to every issuer
-binding. That owner-readable JSON has `version: 1`, the matching `tenant` and
-`issuer`, `schema`, and an explicit `postgresql+psycopg` `databaseUrl`. It selects
-the PostgreSQL media registry for other tenants. The edge-bound s3r.ch tenant
-requires version 1 and uses the Plane recovery contract for all media metadata. Loading
-configuration opens no connections and creates no state. Each registry connection
-checks that its role cannot bypass tenant isolation or own the three required
-media tables. Missing schemas, tenants or grants refuse operation; installation
-and reconciliation of an existing allocation index must precede selection.
-
 The private payload upload route is
 `PUT /api/v1/storage/media/payloads/{object}/{ciphertext|wrap}/{sha256}`.
 It requires the separate `storage:media:payload:write` permission,
 `X-Media-Owner`, a bounded Content-Length, and opaque uncompressed bytes.
-The durable PostgreSQL allocation must already belong to that owner and be
+The Plane allocation must already belong to that owner and be
 active. The registry binds the provider location and charges the immutable
 reference before provider access; failed uploads remain charged and eligible
 for the accepted deletion command's cleanup. Existing generic object and media
@@ -599,11 +552,11 @@ the upstream protected source still authorizes owner operations.
 No client cutover, credential staging, schema application or data import occurs.
 
 
-The internal PostgreSQL media reader opens only an active allocated object's
+The internal Plane-backed media reader opens only an active allocated object's
 recorded kind/digest at its immutable provider location. It copies at most the
 declared bounded length into a temporary spool, verifies the complete digest,
-and closes the spool on every exit. Provider acquisition shares the tenant
-lock with retirement; retired objects and missing references refuse before
+and closes the spool on every exit. Storage rechecks the reference after provider I/O.
+Retired objects and missing references refuse before
 provider reads. The caller still checks current reader authority before
 delivery. Previously acquired bytes cannot be recalled. The matching private GET route requires
 `storage:media:payload:read`; legacy object/media-record scopes and the payload
@@ -624,10 +577,9 @@ their legacy shared index without selecting a caller-supplied storage location.
 an independently provisioned `storage:media:observe` credential. Payload-read,
 write, allocation and retirement permissions do not grant it; the observer scope
 cannot invoke those operations. The bounded JSON request contains `object` and
-up to eight distinct `{kind,digest}` references. Under the existing tenant lock,
-it reads the object's issuer/owner, phase, permanent command, immutable provider
-location, current references and charged owner/tenant totals. It releases that
-lock before provider HEAD requests, then rechecks the registry snapshot and
+up to eight distinct `{kind,digest}` references. Plane returns the object's issuer/owner, phase, permanent command, immutable provider
+location, current references and charged owner/tenant totals. Storage performs
+provider HEAD requests, then rechecks the Plane snapshot and
 refuses concurrent changes. This is not an atomic provider/registry snapshot.
 It never repairs a location, changes references, releases
 quota, or retires a payload. Unbound or changed locations refuse provider access.
