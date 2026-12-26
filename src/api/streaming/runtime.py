@@ -1,8 +1,6 @@
 """Explicit Linux relay process composition; absent/disabled configuration does nothing."""
 import asyncio
 import base64
-from contextlib import asynccontextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +8,6 @@ import sys
 import time
 
 import httpx
-import psycopg
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from api.storage.configure_provider import private_json
@@ -20,17 +17,17 @@ from .contracts import AUTHORITY_TIMEOUT, Refused, uuid
 from .controller import Controller
 from .http import create_app
 from .mediamtx import MediaMTX
-from .postgres import PostgresStreams
+from .plane import PlaneStreams
 from .watchdog import heartbeat
 
 
-FIELDS={'version','enabled','tenant','generation','database','schema','authorityUrl','authorityKey',
+FIELDS={'version','enabled','tenant','generation','authorityUrl','authorityKey',
         'serviceKey','callbackSecret','listenPort','tlsKey','tlsCertificate','mediaConfig','publicHost','webOrigin'}
 
 
 def configuration(path):
     value=private_json(path)
-    if (type(value.get('version')) is not int or value['version']!=1
+    if (type(value.get('version')) is not int or value['version']!=2
             or value.get('enabled') is not True or set(value)!=FIELDS):
         raise Refused('Explicit private stream configuration required')
     uuid(value['tenant']);uuid(value['generation'])
@@ -65,17 +62,8 @@ async def wait_for_first_tick(tick, running):
 
 
 async def run(value):
-    @asynccontextmanager
-    async def connect():
-        async with await psycopg.AsyncConnection.connect(value['database'],connect_timeout=1) as connection:
-            yield connection
-    store=PostgresStreams(value['tenant'],connect,schema=value['schema'])
-    # One controller per tenant, including across process restarts. Session locks
-    # are released by PostgreSQL on disconnect, not by caller-owned flags.
-    lock=int.from_bytes(hashlib.sha256(value['tenant'].encode()).digest()[:4],'big',signed=True)
-    async with await psycopg.AsyncConnection.connect(value['database'],autocommit=True,connect_timeout=1) as lease:
-        row=await (await lease.execute('SELECT pg_try_advisory_lock(131177,%s)',(lock,))).fetchone()
-        if row!=(True,): raise Refused('Stream controller already owned')
+    async with PlaneStreams(value['tenant']) as store:
+        await store.acquire(value['generation'])
         # Let any disconnected predecessor's independent watchdog expire before
         # reclaiming its rows. Daily reserved bytes are never refunded.
         await asyncio.sleep(1.1)
@@ -104,7 +92,6 @@ async def run(value):
                 controller=Controller(admission,MediaMTX(client,'http://127.0.0.1:9997'),lambda:heartbeat(write_fd))
 
                 async def tick():
-                    await lease.execute('SELECT 1')
                     await controller.tick()
 
                 def running():
