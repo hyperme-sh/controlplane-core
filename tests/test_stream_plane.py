@@ -120,3 +120,28 @@ async def test_restart_renews_while_closing_full_ledger():
     store = Ledger()
     await reconcile(store, identifier())
     assert store.polls == [22, 18, 14, 10, 6, 2, 0]
+
+
+@pytest.mark.asyncio
+async def test_disabled_full_ledger_reacquires_after_expiry(relay, monkeypatch):
+    ledger, _, row, calls, replies = relay
+    waits = []
+
+    async def delay(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr("api.streaming.plane.asyncio.sleep", delay)
+    rows = [dict(row, reservation_id=identifier()) for _ in range(22)]
+    replies.append(403)
+    for start in range(0, 22, 3):
+        owner = dict(tenant_id=ledger.tenant, controller_id=identifier())
+        replies.append(dict(owner, sessions=rows[start:]))
+        replies.extend(dict(owner, reservation_id=r["reservation_id"], pending_only=False)
+                       for r in rows[start:start + 3])
+    async with ledger:
+        with pytest.raises(Refused):
+            await ledger.acquire(row["generation"])
+    assert not replies
+    assert len([op for op, _ in calls if op == "close"]) == 22
+    assert waits[::2] == [1.1] * 8
+    assert all(4 < seconds <= 5.1 for seconds in waits[1::2])

@@ -17,3 +17,6 @@ On an acquisition denial (403), the relay asks Plane for cleanup-only
 ownership. Plane requires a disabled policy or tenant and no live lease.
 After the watchdog delay the relay closes returned rows and exits without
 starting media or admission.
+Cleanup ownership cannot renew. Close at most three rows per lease, then
+wait for expiry and reacquire a fresh snapshot if needed. A full ledger
+can take eight leases. Stop on lost ownership, reactivation or no progress.

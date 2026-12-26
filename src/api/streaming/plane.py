@@ -53,13 +53,26 @@ class PlaneStreams:
         self.binding = data
 
     async def cleanup_disabled(self):
-        data = await self.call("acquire-cleanup", dict(tenant_id=self.tenant))
-        rows = data.get("sessions")
-        require(type(rows) is list and len(rows) <= 22)
-        self.binding = dict(controller_id=uuid(data.get("controller_id")))
-        await asyncio.sleep(1.1)
-        for row in rows:
-            await self.close(self.session(row)["reservation_id"])
+        # Plane forbids renewing a cleanup-only lease. Reacquire a fresh
+        # snapshot after expiry if more rows remain. A competing owner or
+        # re-enabled policy stops recovery immediately.
+        previous = 23
+        while True:
+            data = await self.call("acquire-cleanup", dict(tenant_id=self.tenant))
+            acquired = asyncio.get_running_loop().time()
+            rows = data.get("sessions")
+            require(type(rows) is list and len(rows) < previous)
+            self.binding = dict(controller_id=uuid(data.get("controller_id")))
+            await asyncio.sleep(1.1)
+            # Allow 0.7s for acquisition, 1.1s for the watchdog and
+            # 3 x 0.7s for close, leaving 1.1s of margin.
+            for row in rows[:3]:
+                await self.close(self.session(row)["reservation_id"])
+            if len(rows) <= 3:
+                return
+            previous = len(rows)
+            elapsed = asyncio.get_running_loop().time() - acquired
+            await asyncio.sleep(max(0, 5.1 - elapsed))
 
     def policy(self, generation):
         require(self.binding and self.binding.get("generation") == generation)
