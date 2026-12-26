@@ -100,3 +100,23 @@ def test_path_is_bound_to_exact_tenant_and_hex_suffix(relay):
     for invalid in (path + "0", path[:-1], path[:-1] + "G", f"stream/{uuid4().hex}/{uuid4().hex}"):
         with pytest.raises(Refused):
             ledger.session(dict(row, path=invalid))
+
+
+@pytest.mark.asyncio
+async def test_restart_renews_while_closing_full_ledger():
+    from api.streaming.runtime import reconcile
+
+    class Ledger:
+        remaining = list(range(22))
+        polls = []
+
+        async def outstanding(self, generation):
+            self.polls.append(len(self.remaining))
+            return [{"reservation_id": i} for i in self.remaining]
+
+        async def close(self, reservation):
+            self.remaining.remove(reservation)
+
+    store = Ledger()
+    await reconcile(store, identifier())
+    assert store.polls == [22, 18, 14, 10, 6, 2, 0]

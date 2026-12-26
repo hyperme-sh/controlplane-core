@@ -61,14 +61,25 @@ async def wait_for_first_tick(tick, running):
     raise Refused('Stream process stopped')
 
 
+async def reconcile(store, generation):
+    # Four closes at 0.7s each leave room for the previous poll response
+    # and the next poll request inside the five-second lease.
+    rows = await store.outstanding(generation)
+    for index, row in enumerate(rows):
+        if index and index % 4 == 0:
+            await store.outstanding(generation)
+        await store.close(row['reservation_id'])
+    if await store.outstanding(generation):
+        raise Refused('Stream recovery incomplete')
+
+
 async def run(value):
     async with PlaneStreams(value['tenant']) as store:
         await store.acquire(value['generation'])
         # Let any disconnected predecessor's independent watchdog expire before
         # reclaiming its rows. Daily reserved bytes are never refunded.
         await asyncio.sleep(1.1)
-        rows=await store.outstanding(value['generation'])
-        for row in rows: await store.close(row['reservation_id'])
+        await reconcile(store, value['generation'])
         async with httpx.AsyncClient(timeout=AUTHORITY_TIMEOUT,trust_env=False,limits=httpx.Limits(max_connections=32)) as client:
             authority=ProtectedAuthority(client,value['authorityUrl'],value['serviceKey'],
                 Ed25519PublicKey.from_public_bytes(base64.b64decode(value['authorityKey'],validate=True)))
@@ -82,9 +93,15 @@ async def run(value):
             guard=None
             try:
                 async with asyncio.timeout(5):
+                    refreshed = time.monotonic()
                     while not server.started:
+                        if time.monotonic() - refreshed >= 2:
+                            await store.outstanding(value['generation'])
+                            refreshed = time.monotonic()
                         if serving.done(): raise Refused('Stream listener unavailable')
                         await asyncio.sleep(0.02)
+                await store.outstanding(value['generation'])
+                if serving.done(): raise Refused('Stream listener unavailable')
                 guard=await asyncio.create_subprocess_exec(
                     sys.executable,str(Path(__file__).with_name('watchdog.py')),str(read_fd),value['mediaConfig'],
                     pass_fds=(read_fd,),stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
