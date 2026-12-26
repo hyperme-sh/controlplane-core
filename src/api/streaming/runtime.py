@@ -1,8 +1,6 @@
 """Explicit Linux relay process composition; absent/disabled configuration does nothing."""
 import asyncio
 import base64
-from contextlib import asynccontextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +8,6 @@ import sys
 import time
 
 import httpx
-import psycopg
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from api.storage.configure_provider import private_json
@@ -20,17 +17,17 @@ from .contracts import AUTHORITY_TIMEOUT, Refused, uuid
 from .controller import Controller
 from .http import create_app
 from .mediamtx import MediaMTX
-from .postgres import PostgresStreams
+from .plane import PlaneStreams
 from .watchdog import heartbeat
 
 
-FIELDS={'version','enabled','tenant','generation','database','schema','authorityUrl','authorityKey',
+FIELDS={'version','enabled','tenant','generation','authorityUrl','authorityKey',
         'serviceKey','callbackSecret','listenPort','tlsKey','tlsCertificate','mediaConfig','publicHost','webOrigin'}
 
 
 def configuration(path):
     value=private_json(path)
-    if (type(value.get('version')) is not int or value['version']!=1
+    if (type(value.get('version')) is not int or value['version']!=2
             or value.get('enabled') is not True or set(value)!=FIELDS):
         raise Refused('Explicit private stream configuration required')
     uuid(value['tenant']);uuid(value['generation'])
@@ -64,23 +61,25 @@ async def wait_for_first_tick(tick, running):
     raise Refused('Stream process stopped')
 
 
+async def reconcile(store, generation):
+    # Four closes at 0.7s each leave room for the previous poll response
+    # and the next poll request inside the five-second lease.
+    rows = await store.outstanding(generation)
+    for index, row in enumerate(rows):
+        if index and index % 4 == 0:
+            await store.outstanding(generation)
+        await store.close(row['reservation_id'])
+    if await store.outstanding(generation):
+        raise Refused('Stream recovery incomplete')
+
+
 async def run(value):
-    @asynccontextmanager
-    async def connect():
-        async with await psycopg.AsyncConnection.connect(value['database'],connect_timeout=1) as connection:
-            yield connection
-    store=PostgresStreams(value['tenant'],connect,schema=value['schema'])
-    # One controller per tenant, including across process restarts. Session locks
-    # are released by PostgreSQL on disconnect, not by caller-owned flags.
-    lock=int.from_bytes(hashlib.sha256(value['tenant'].encode()).digest()[:4],'big',signed=True)
-    async with await psycopg.AsyncConnection.connect(value['database'],autocommit=True,connect_timeout=1) as lease:
-        row=await (await lease.execute('SELECT pg_try_advisory_lock(131177,%s)',(lock,))).fetchone()
-        if row!=(True,): raise Refused('Stream controller already owned')
+    async with PlaneStreams(value['tenant']) as store:
+        await store.acquire(value['generation'])
         # Let any disconnected predecessor's independent watchdog expire before
         # reclaiming its rows. Daily reserved bytes are never refunded.
         await asyncio.sleep(1.1)
-        rows=await store.outstanding(value['generation'])
-        for row in rows: await store.close(row['reservation_id'])
+        await reconcile(store, value['generation'])
         async with httpx.AsyncClient(timeout=AUTHORITY_TIMEOUT,trust_env=False,limits=httpx.Limits(max_connections=32)) as client:
             authority=ProtectedAuthority(client,value['authorityUrl'],value['serviceKey'],
                 Ed25519PublicKey.from_public_bytes(base64.b64decode(value['authorityKey'],validate=True)))
@@ -94,9 +93,15 @@ async def run(value):
             guard=None
             try:
                 async with asyncio.timeout(5):
+                    refreshed = time.monotonic()
                     while not server.started:
+                        if time.monotonic() - refreshed >= 2:
+                            await store.outstanding(value['generation'])
+                            refreshed = time.monotonic()
                         if serving.done(): raise Refused('Stream listener unavailable')
                         await asyncio.sleep(0.02)
+                await store.outstanding(value['generation'])
+                if serving.done(): raise Refused('Stream listener unavailable')
                 guard=await asyncio.create_subprocess_exec(
                     sys.executable,str(Path(__file__).with_name('watchdog.py')),str(read_fd),value['mediaConfig'],
                     pass_fds=(read_fd,),stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.DEVNULL,stderr=asyncio.subprocess.DEVNULL)
@@ -104,7 +109,6 @@ async def run(value):
                 controller=Controller(admission,MediaMTX(client,'http://127.0.0.1:9997'),lambda:heartbeat(write_fd))
 
                 async def tick():
-                    await lease.execute('SELECT 1')
                     await controller.tick()
 
                 def running():

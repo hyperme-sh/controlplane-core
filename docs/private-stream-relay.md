@@ -39,10 +39,9 @@ consumed within ten seconds and only once, even if the same session ID retries.
 WebRTC, exact path/action/IP and a fresh owner Check. Responses always include
 finite `expireAt`; no successful empty/null expiry response exists.
 
-## PostgreSQL and cost
+## Plane reservations and cost
 
-The digest-verified schema from controlplane-db #59 is an explicit owner command,
-never startup DDL. Runtime requires the preexisting tenant and enabled generation.
+Plane owns policy and session migrations. Runtime requires the preexisting tenant and enabled generation.
 The tenant lock serializes one publisher per room, two streams per tenant, ten
 readers per stream and eleven outstanding sessions per source IP. Every reader
 requires an active publisher and cannot outlive it. The service refuses policy
@@ -78,14 +77,14 @@ service rather than continuing with stale permission. CI contracts enforce the
 two-second guard/kick bound. They do not promise scheduling deadlines under a
 frozen kernel or privileged interference.
 
-A PostgreSQL session advisory lock permits one controller per tenant. Restart
+A five-second Plane lease permits one controller per tenant. Only a successful outstanding poll renews it. Restart
 waits out the previous guard before reconciling old rows, preserving all charges.
 A changed generation or policy loss stops authority. Actual media process restart,
 room grant revocation, source loss, byte overshoot and publisher-stop cases belong
 to Infra #1311's scheduled adapter, with declared identity/room/grant fixtures.
 
 `python -m api.streaming.runtime PRIVATE_CONFIG` is explicit composition only.
-It requires existing private TLS/key/source/DB material and an exact safe native
+It requires existing private TLS/key/source material and [Plane configuration](features/stream-relay.md) and an exact safe native
 configuration, starts its private callback/public admission listener and the owned
 MediaMTX child, and tears down on failure. Native binaries run by version/channel;
 exact source pins below identify tested bytes, not deployed service versions.
