@@ -92,3 +92,11 @@ async def test_disabled_policy_only_closes(relay):
         with pytest.raises(Refused):
             await ledger.acquire(row["generation"])
     assert [op for op, _ in calls] == ["acquire", "acquire-cleanup", "close"]
+
+
+def test_path_is_bound_to_exact_tenant_and_hex_suffix(relay):
+    ledger, _, row, _, _ = relay
+    path = row["path"]
+    for invalid in (path + "0", path[:-1], path[:-1] + "G", f"stream/{uuid4().hex}/{uuid4().hex}"):
+        with pytest.raises(Refused):
+            ledger.session(dict(row, path=invalid))

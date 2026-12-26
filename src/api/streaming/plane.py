@@ -1,7 +1,6 @@
 """Private Plane ledger client for a single relay controller."""
 import asyncio
 import os
-import re
 
 import httpx
 
@@ -76,8 +75,10 @@ class PlaneStreams:
         uuid(row["reservation_id"])
         uuid(row["generation"])
         self.scope(row)
-        require(type(row["path"]) is str and re.fullmatch(
-            "stream/" + self.tenant.replace("-", "") + "/[a-f0-9]{32}", row["path"]))
+        prefix = "stream/" + self.tenant.replace("-", "") + "/"
+        path = row["path"]
+        require(type(path) is str and len(path) == len(prefix) + 32 and path.startswith(prefix)
+                and all(c in "0123456789abcdef" for c in path[len(prefix):]))
         require(all(type(row[k]) is int for k in ("issued_at", "expires_at", "reserved_bytes", "phase")))
         duration = row["expires_at"] - row["issued_at"]
         require(0 < duration <= 3600 and duration * BYTES_PER_SECOND == row["reserved_bytes"])
