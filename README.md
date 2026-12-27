@@ -693,3 +693,7 @@ The recorded layer digests under `licenses/` describe historical builds.
 
 Package versions use `MAJOR.MINOR.PATCH`. A PR may change the major or minor.
 Main allocates the next patch automatically.
+
+The read-only qualification job passes only the checked runtime image to the
+publisher. The publisher reads its script and package declaration from the
+main commit and copies the archive without running the image or package tests.

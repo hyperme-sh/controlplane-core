@@ -29,14 +29,14 @@ class PublicationTests(unittest.TestCase):
     @patch.object(publisher, "command", side_effect=["v0.1.2\tmain", "newer"])
     def test_retry_repairs_only_missing_copy(self, command, copy, exists):
         self.publish()
-        copy.assert_called_once_with("docker-daemon:local", "acr:v0.1.2")
+        copy.assert_called_once_with("docker-archive:local", "acr:v0.1.2")
 
     @patch.object(publisher, "exists", side_effect=[False, True])
     @patch.object(publisher, "copy")
     @patch.object(publisher, "command", side_effect=["v0.1.2\tmain", "newer"])
     def test_retry_repairs_missing_ghcr_version(self, command, copy, exists):
         self.publish()
-        copy.assert_called_once_with("docker-daemon:local", "ghcr:v0.1.2")
+        copy.assert_called_once_with("docker-archive:local", "ghcr:v0.1.2")
 
     @patch.object(publisher, "exists", return_value=True)
     @patch.object(publisher, "copy")
@@ -44,8 +44,8 @@ class PublicationTests(unittest.TestCase):
     def test_retry_refreshes_both_aliases_from_local_build(self, command, copy, exists):
         self.publish()
         self.assertEqual([item.args for item in copy.call_args_list], [
-            ("docker-daemon:local", "ghcr:latest"),
-            ("docker-daemon:local", "acr:latest"),
+            ("docker-archive:local", "ghcr:latest"),
+            ("docker-archive:local", "acr:latest"),
         ])
 
     @patch.object(publisher, "exists", return_value=False)

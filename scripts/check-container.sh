@@ -51,3 +51,6 @@ for path, expected in [("/api/v1/storage/objects/" + "a" * 64, 401), ("/api/v1/s
 '
 cp "$scratch/context/inventory.json" "$RELEASE_ARTIFACT_DIR/runtime-context.json"
 printf '%s\n' "$image" > "$RELEASE_ARTIFACT_DIR/runtime-image-id.txt"
+if [[ -n "${RUNTIME_ARCHIVE:-}" ]]; then
+  mv "$scratch/bundle-check.tar" "$RUNTIME_ARCHIVE"
+fi

@@ -3,15 +3,14 @@ on:
   workflow_call:
 permissions: {}
 jobs:
-  publish:
+  qualify:
     if: github.repository == 'hyperme-sh/controlplane-core' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    environment: acr-runtime-release
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 35
     permissions:
-      contents: write
-      packages: write
-      id-token: write
+      contents: read
+    outputs:
+      archive: ${{ steps.archive.outputs.artifact-id }}
     services:
       postgres:
         image: postgres:17
@@ -49,8 +48,46 @@ jobs:
           bash scripts/check-package.sh --contracts
       - name: Qualify storage-only runtime without database access
         env:
+          RUNTIME_ARCHIVE: ${{ runner.temp }}/runtime.tar
           QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: bash scripts/check-container.sh
+      - id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime.tar
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove job-owned local storage image
+        if: always()
+        run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+  publish:
+    needs: qualify
+    if: github.repository == 'hyperme-sh/controlplane-core' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: acr-runtime-release
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.archive }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/storage
+      - name: Read publisher and package version from the main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/publisher.XXXXXXXX")
+          for file in scripts/publish_runtime.py pyproject.toml; do
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" > "$work/${file##*/}"
+          done
+          echo "PUBLISH_DIR=$work" >> "$GITHUB_ENV"
       - name: Isolate registry credentials
         run: |
           echo "AZURE_CONFIG_DIR=$(mktemp -d "$RUNNER_TEMP/azure.XXXXXXXX")" >> "$GITHUB_ENV"
@@ -70,13 +107,10 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
             docker login "$server" -u 00000000-0000-0000-0000-000000000000 --password-stdin
-          image="storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          LOCAL_IMAGE="$image" python3 scripts/publish_runtime.py
+          cd "$PUBLISH_DIR"
+          LOCAL_IMAGE="$RUNNER_TEMP/storage/runtime.tar" python3 -I publish_runtime.py
       - name: Remove isolated login files
         if: always()
         run: |
           if [[ "${DOCKER_CONFIG:-}" == "$RUNNER_TEMP"/docker.* ]]; then rm -rf -- "$DOCKER_CONFIG"; fi
           if [[ "${AZURE_CONFIG_DIR:-}" == "$RUNNER_TEMP"/azure.* ]]; then rm -rf -- "$AZURE_CONFIG_DIR"; fi
-      - name: Remove job-owned local storage image
-        if: always()
-        run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true

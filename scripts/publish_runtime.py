@@ -54,7 +54,7 @@ def publish(image, repositories, version, revision, repo):
         command("gh", "api", "--method", "POST", f"repos/{repo}/git/refs",
                 "-f", f"ref=refs/tags/{tag}", "-f", f"sha={revision}")
 
-    source = f"docker-daemon:{image}"
+    source = f"docker-archive:{image}"
     for ref, found in zip(refs, present):
         if not found:
             copy(source, ref)
