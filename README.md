@@ -639,7 +639,7 @@ not Actions package archives.
 
 Main retains its existing storage-only image qualification and publishes that
 same image to `ghcr.io/hyperme-sh/controlplane-core/storage:latest` plus the
-immutable `sha-<commit>-<run-id>-<attempt>` retention tag. Image revisions and
+automatic `vX.Y.Z` tag. Image revisions and
 hashes identify the checked bytes and are not deployment pins. Only a
 current-main push advances `latest`.
 
@@ -671,29 +671,14 @@ This consumer does not itself police packets; Infra owns the separate namespace
 packet-limit controller. Direct P2P traffic and disabled company seeding do not
 use this path. Existing native room authority checks remain mandatory.
 
-## Verify an Azure runtime release
+## Automatic image publication
 
-The main-only **Publish the qualified runtime version to Azure** workflow
-mirrors a published Core Storage `vX.Y.Z` tag from GHCR after verifying its
-qualified digest. Supply the existing version tag. The workflow discovers the
-successful main `package.yml` run for its exact revision.
-The publisher records the attested manifest in its successful run summary.
-
-Decode the base64 value labeled `ACR manifest base64` in that summary:
-
-```sh
-printf '%s' "$MANIFEST_BASE64" | base64 -d > runtime-release-manifest.json
-gh attestation verify runtime-release-manifest.json --repo hyperme-sh/controlplane-core \
-  --signer-workflow hyperme-sh/controlplane-core/.github/workflows/publish-azure-runtime.yml \
-  --source-ref refs/heads/main
-```
-
-Confirm that the manifest's `test_run_id` names a successful `package.yml`
-run for `source_sha`. For an authorized promotion, use
-`docker buildx imagetools inspect IMAGE:vX.Y.Z --format '{{printf "%s" .Manifest.Digest}}'`
-and repeat for `latest` in GHCR and ACR. Each result must equal the signed
-manifest's `digest` for the promoted version.
-Deploy and pull using the selected tag.
+Each push to `main` builds the runtime and allocates the next Git patch tag
+on the major.minor line declared in `pyproject.toml`. CI publishes that version
+to `ghcr.io/hyperme-sh/controlplane-core/storage` and `acrfybereus2cg47.azurecr.io/controlplane-core`. Only the current main revision advances `latest`.
+Retries reuse the Git tag and copy a missing version from the other registry.
+Registry write failures fail the run. Publication never depends on matching
+image digests. Infra polls for TEST updates and manages production separately.
 
 ## Container image selection
 
