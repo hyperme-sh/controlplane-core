@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock,Mock
+from unittest.mock import AsyncMock
 from uuid import UUID
 import anyio
 import httpx
@@ -80,36 +80,34 @@ def test_service_requires_private_registry_and_supported_provider():
     request=SimpleNamespace(app=app)
     objects=SimpleNamespace(tenant=tenant,backend=object())
     with pytest.raises(HTTPException):endpoint.group_objects_service(request,objects)
-    settings=SimpleNamespace(registry=None)
+    settings=SimpleNamespace(plane=False, tenant=str(tenant), issuer=str(UUID(int=2)), source=str(UUID(int=3)))
     app.state.group_allocation_issuers[str(tenant)]=settings
     with pytest.raises(HTTPException):endpoint.group_objects_service(request,objects)
-    registry=SimpleNamespace(store=Mock(return_value=SimpleNamespace(schema='storage_owner')))
-    settings.registry=registry
+    settings.plane=True
     with pytest.raises(HTTPException):endpoint.group_objects_service(request,objects)
     objects.backend=AzureTenantObjects(SimpleNamespace(url='https://fixture.blob.core.windows.net/groups'))
-    assert endpoint.group_objects_service(request,objects).store.schema=='storage_owner'
-    registry.store.assert_called_with(require_locations=True)
+    assert endpoint.group_objects_service(request,objects).store.tenant==str(tenant)
     objects.backend=S3TenantObjects(SimpleNamespace(meta=SimpleNamespace(endpoint_url='https://s3.invalid')),'bucket',region='region',access_key='fixture',secret_key='fixture')
-    assert endpoint.group_objects_service(request,objects).store.schema=='storage_owner'
+    assert endpoint.group_objects_service(request,objects).store.tenant==str(tenant)
 
 
 @pytest.mark.asyncio
-async def test_assembled_admission_precedes_database_and_provider(monkeypatch):
+async def test_assembled_admission_precedes_authentication_and_provider(monkeypatch):
     from api import storage_app
     seen=[]
-    async def database():
+    async def authentication():
         assert endpoint.capacity.borrowed_tokens==1
-        seen.append('database');yield
+        seen.append('authentication');yield
     async def service():
         assert endpoint.capacity.borrowed_tokens==1
         seen.append('provider')
         raise HTTPException(503,'fixture')
     app=storage_app.app
-    app.dependency_overrides[storage_app.request_database]=database
+    app.dependency_overrides[storage_app.authenticated_tenant]=authentication
     app.dependency_overrides[endpoint.group_objects_service]=service
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='https://fixture') as client:
             assert (await client.get('/api/v1'+PATH)).status_code==503
-        assert seen==['database','provider']
+        assert seen==['authentication','provider']
         assert endpoint.capacity.borrowed_tokens==0
     finally:app.dependency_overrides.clear()

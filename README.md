@@ -106,7 +106,7 @@ or 0600. Provider credentials never appear in command arguments or output.
 
 Provider administration, experiment configuration, object, record and replay
 requests use Plane for provider settings without opening a local database
-session. Media and group operations still require the Storage pool at startup.
+session. The standalone process does not start a Storage pool.
 
 Plane requires an active tenant and owns the transaction. The runtime uses
 `PLANE_STORAGE_READ_TOKEN` for active credentials and `PLANE_STORAGE_ADMIN_TOKEN`
@@ -314,16 +314,16 @@ transaction; disabling or configuring one tenant cannot select a global default
 or modify another tenant's provider. Reset writes cleared credentials as NULL.
 Configuration payloads and credentials are not logged.
 
-This is the configuration boundary for #36 / FyberLabs/s3r.ch#300. The private
-media object API, upload integrity, client-key encryption, quotas and s3r.ch
-consumer remain pending. The historical FileUpload helper is not that API.
+See [browser access and recovery](docs/features/browser-storage.md) for media
+allocation, payload upload, observation and retirement through Plane.
 
 ## Private tenant object API
 
-`/api/v1/storage/objects/{object_id}` stores opaque client-encrypted bytes for a
-service tenant. It accepts only the gateway's signed API-key session, with a
-canonical tenant ID, a bounded five-minute lifetime and the exact operation
-scope. Browser Keycloak tokens and s3r.ch agent JWTs are not storage credentials.
+`/api/v1/storage/objects/{object_id}` stores opaque client-encrypted bytes.
+Services use the gateway's signed API-key session with a canonical tenant ID,
+a bounded five-minute lifetime and the exact operation scope. Verified s3rch-web
+users can access their own records, objects and allocated media in the edge-bound
+tenant. Vault and experiment records remain service-only. Agent JWTs are refused.
 Tenant identity never comes from a query parameter, filename or caller header.
 
 | Method | Required scope | Behavior |
@@ -368,9 +368,7 @@ version/backup retention. Re-uploading a deleted ID can restore only identical
 bytes. Provider retention and aggregate tenant budgets remain deployment-owned;
 this API supplies per-object/request bounds, not aggregate billing quotas.
 
-No s3r.ch caller credential is installed by this change. Declared tenant wiring,
-client encryption/retrieval, aggregate quota policy and central nightly coverage
-remain tracked by #36 and FyberLabs/s3r.ch#300 before media is enabled.
+The broader tenant storage work remains tracked by #36.
 
 Tenant network administrators can use `GET /api/v1/storage/tenant`,
 `POST /api/v1/storage/tenant/configure` and
@@ -394,18 +392,8 @@ The older permission-based storage routes keep their existing contract.
 
 ## Tenant storage process
 
-The runtime image carries `/opt/storage-schema` from the controlplane-db
-version declared in `pyproject.toml`. Context preparation fetches its tag,
-verifies the commit against the normal package lock, and copies the
-storage migrations. It rejects links, duplicate or missing members, and
-oversized content.
-
-Deployment runs `/opt/storage/bin/python -I /opt/storage-schema/migrate.py`
-with `--database-url-file`, `--schema` and `--runtime-role` using the distinct
-restricted schema owner. The service itself uses the runtime role. Startup
-does not apply migrations, create identities or provision provider credentials.
-`/opt/storage-schema/source.json` records the selected source and digest; it
-does not pin a running service channel.
+Plane owns schema changes. The Storage runtime image excludes the legacy
+storage migration bundle.
 
 `api.storage_app:app` is the storage-only ASGI entrypoint for Spanopticon. It
 exposes `/health`, `/api/v1/storage/objects/{object_id}` and the tenant storage
@@ -414,14 +402,15 @@ start event workers, or expose its account/operator routes. Importing the packag
 still constructs the historical application for compatibility; only the selected
 storage app's startup function runs.
 
-The process uses `DATABASE_URL` with the storage owner's restricted database
-role. Schema and role provisioning remain in controlplane-db/infra. Every request
-is authenticated before opening its transaction. Object access selects the RLS
-tenant from the bounded API-key JWT; administration selects it from the verified
-current owner. A conflicting or duplicate tenant header is refused. Host and
-query parameters cannot select database scope. Failed or cancelled requests roll
-back and clear the task-local session. `/health` checks database connectivity
-without returning connection details.
+The standalone process starts without `DATABASE_URL` or a request-wide
+database session. Its `/health` endpoint reports process liveness. Plane,
+registry and provider availability are checked by the operations that use them.
+Provider settings come from Plane. The compatibility application still configures its own pool.
+
+Service access uses the bounded API-key JWT. Browser storage uses the fixed
+edge tenant with verified Keycloak claims. Administration selects the tenant
+from the verified current owner. Conflicting or duplicate tenant headers
+are refused. Host and query parameters cannot select tenant scope.
 
 The existing API-key exchange secret and `USER_SERVICE_URL`/optional
 `USER_SERVICE_CA_FILE` configure the authentication contracts described above.
@@ -489,8 +478,10 @@ The dedicated `python -m api.experiment_publisher` process reads
 `EXPERIMENT_TENANT_ID`, `EXPERIMENT_AUDIENCE` and a private PKCS8 Ed25519 PEM file at
 `EXPERIMENT_SIGNING_KEY_FILE`. Provision a different signing key per tenant and
 application; consumers pin that binding's public key. No HTTP caller supplies a
-key, policy or signing callback. The process uses the existing database tenant
-scope and private provider selection, checks every 30 seconds with a 30-second
+key, policy or signing callback. The publisher, guardrail and retention workers use
+`PLANE_STORAGE_READ_TOKEN` over HTTPS to resolve the private provider for their
+configured tenant on every pass. They do not open database sessions. The
+publisher checks every 30 seconds with a 30-second
 attempt deadline, and emits static failures without provider diagnostics.
 
 A private `tenant-experiment-publications/v1` record allocates monotonic publication
@@ -522,28 +513,10 @@ object-byte access nor access to cache/recovery/fixture records. The cache-only
 `/access` delegation endpoint refuses media records. These service scopes do not
 replace application-level current reader grants or encryption.
 
-### PostgreSQL media allocation adapter
+### Plane media allocation
 
-`PostgresAllocationStore` consumes the additive storage-media schema owned by
-controlplane-db. It preserves the original allocation on a same-scope retry,
-serializes tenant quota decisions with the tenant row lock, and refuses any
-object whose retirement has begun. Completed retirement stops charging allocation
-quota while the object binding and allocation identifier remain permanent.
-
-The adapter is not selected by runtime configuration yet. It creates no schema,
-tenant, source binding, or credentials, and does not import the existing Blob
-registry. Deployment must prepare/import the schema and coordinate the dedicated
-media write/cleanup API before changing the issuer store. Provider deletion and
-byte quota reclamation are separate consumers of the retirement state.
-
-`RetirementRequestSigner` and `PostgresMediaRetirement` define a separate,
-source-signed retirement command. The source must first verify the owner's
-accepted deletion and its independent checkpoint. Storage fixes the trusted
-issuer/tenant/source and key set, verifies the short-lived command, matches the
-original allocation, and atomically moves it into retiring state. Retries retain
-the same permanent command. Retiring objects still consume quota; this adapter
-neither deletes provider bytes nor marks cleanup complete. No HTTP route or
-runtime binding is enabled by these components.
+See [media registry configuration](docs/features/media-storage.md) for
+tenant selection, source authorization and retirement.
 
 ### Media provider retirement
 
@@ -566,35 +539,11 @@ does not qualify a live provider. The Azure behavior follows
 and [soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview);
 S3 create-only writes use [conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html).
 
-`PostgresMediaObjects` coordinates the dedicated provider adapters with durable
-references. A reference commits before uploading bytes; an unknown write result
-keeps its cleanup target and quota. Writes then take the tenant lock again and
-refuse retirement. Cleanup accepts only the command already stored in phase 1,
-loads digests from protected metadata, preserves references shared with other
-objects, confirms provider retirement, and commits reference removal plus phase 2
-atomically. A repeated completed cleanup changes nothing. The object/allocation
-binding remains permanent.
-
-Ciphertext retains the product limits of eight objects and 64 MiB per owner,
-256 MiB per tenant; wrap references are separately bounded to 128 per object
-and 64 KiB each. Quota remains charged for failed uploads and pending cleanup.
-This coordinator is not selected by runtime configuration and exposes no route.
-It does not import existing Blob indexes or activate credentials.
-
-Private allocation configuration version 2 adds `registryFile` to every issuer
-binding. That owner-readable JSON has `version: 1`, the matching `tenant` and
-`issuer`, `schema`, and an explicit `postgresql+psycopg` `databaseUrl`. It selects
-the PostgreSQL media registry; version 1 retains its existing behavior. Loading
-configuration opens no connections and creates no state. Each registry connection
-checks that its role cannot bypass tenant isolation or own the three required
-media tables. Missing schemas, tenants or grants refuse operation; installation
-and reconciliation of an existing allocation index must precede selection.
-
 The private payload upload route is
 `PUT /api/v1/storage/media/payloads/{object}/{ciphertext|wrap}/{sha256}`.
-It requires the separate `storage:media:payload:write` service permission,
+It requires the separate `storage:media:payload:write` permission,
 `X-Media-Owner`, a bounded Content-Length, and opaque uncompressed bytes.
-The durable PostgreSQL allocation must already belong to that owner and be
+The Plane allocation must already belong to that owner and be
 active. The registry binds the provider location and charges the immutable
 reference before provider access; failed uploads remain charged and eligible
 for the accepted deletion command's cleanup. Existing generic object and media
@@ -603,11 +552,11 @@ the upstream protected source still authorizes owner operations.
 No client cutover, credential staging, schema application or data import occurs.
 
 
-The internal PostgreSQL media reader opens only an active allocated object's
+The internal Plane-backed media reader opens only an active allocated object's
 recorded kind/digest at its immutable provider location. It copies at most the
 declared bounded length into a temporary spool, verifies the complete digest,
-and closes the spool on every exit. Provider acquisition shares the tenant
-lock with retirement; retired objects and missing references refuse before
+and closes the spool on every exit. Storage rechecks the reference after provider I/O.
+Retired objects and missing references refuse before
 provider reads. The caller still checks current reader authority before
 delivery. Previously acquired bytes cannot be recalled. The matching private GET route requires
 `storage:media:payload:read`; legacy object/media-record scopes and the payload
@@ -628,10 +577,9 @@ their legacy shared index without selecting a caller-supplied storage location.
 an independently provisioned `storage:media:observe` credential. Payload-read,
 write, allocation and retirement permissions do not grant it; the observer scope
 cannot invoke those operations. The bounded JSON request contains `object` and
-up to eight distinct `{kind,digest}` references. Under the existing tenant lock,
-it reads the object's issuer/owner, phase, permanent command, immutable provider
-location, current references and charged owner/tenant totals. It releases that
-lock before provider HEAD requests, then rechecks the registry snapshot and
+up to eight distinct `{kind,digest}` references. Plane returns the object's issuer/owner, phase, permanent command, immutable provider
+location, current references and charged owner/tenant totals. Storage performs
+provider HEAD requests, then rechecks the Plane snapshot and
 refuses concurrent changes. This is not an atomic provider/registry snapshot.
 It never repairs a location, changes references, releases
 quota, or retires a payload. Unbound or changed locations refuse provider access.
@@ -646,19 +594,12 @@ can include unrelated activity and must not be treated as an isolated per-run
 refund counter. No observer credential is provisioned or activated by this change.
 
 
-Group allocation PostgreSQL configuration uses version 2 of
-`STORAGE_GROUP_ALLOCATION_FILE`, adding a private `registryFile` to every
-binding. The registry file has version 1, the same tenant and issuer, a schema,
-and a `postgresql+psycopg` database URL. Version 1 issuer configurations retain
-provider CAS behavior. Missing schema or tenant state is refused; runtime code
-never installs tables or initializes a replacement registry. Group mutations
-require READ COMMITTED and a restricted role with forced tenant RLS.
+[Group allocation version 3](docs/features/group-storage.md) uses Plane for
+allocation and wrap metadata with no registry file or local database.
 
-The independent group tables come from controlplane-db #50. CI covers original
-allocation replay, permanent scope and retirement, concurrent source claims,
-quota serialization and authorization-guard rollback. This change configures no
-deployed provider or credentials and does not enable group wrap delivery.
-
+Group allocation configuration version 3 uses [Plane](docs/features/group-storage.md).
+Version 1 retains provider CAS for allocation only. Version 2 and registry files
+are rejected at startup. Wrap operations require a version 3 binding.
 
 Group wrap provider adapters accept only `tenant-group/v1/<tenant>/<group-hash>/wrap/<digest>`
 keys and encrypted bodies of 1–65536 bytes. Media and generic object keys are
@@ -675,17 +616,13 @@ never erase another group's newly uploaded copy.
 The durable group wrap store commits a bounded reference before provider writes
 and retains quota after uncertain failures. Reads require an active allocation,
 its permanent provider binding and the exact digest/length reference, then verify
-the complete bytes before yielding them. Cleanup holds the same tenant lock,
-uses group-specific provider keys and requires a previously stored retirement command.
-Callers must authenticate current protected group authority before using this
-internal adapter; it does not grant membership or expose a public delivery route.
-The CI contracts use controlplane-db #51 and test recovery, provider changes and
-isolated group cleanup without installing any deployed schema.
+the complete bytes before yielding them. Plane owns reference state and retirement.
+Storage checks active state again after provider access.
 
 
 Private group wrap transport uses `/api/v1/storage/groups/wraps/<set>/<digest>`
 with separate `storage:groups:wraps:read` and `storage:groups:wraps:write` service
-scopes. Requests are admitted before database/provider setup and limited to four
+scopes. Requests are admitted before Plane/provider setup and limited to four
 concurrent operations, eight seconds and 64 KiB. Uploads require the allocated
 owner; downloads return only verified bytes from the durable group store. The
 calling ACL service must still enforce current member authority and its final
@@ -702,7 +639,7 @@ not Actions package archives.
 
 Main retains its existing storage-only image qualification and publishes that
 same image to `ghcr.io/hyperme-sh/controlplane-core/storage:latest` plus the
-immutable `sha-<commit>-<run-id>-<attempt>` retention tag. Image revisions and
+automatic `vX.Y.Z` tag. Image revisions and
 hashes identify the checked bytes and are not deployment pins. Only a
 current-main push advances `latest`.
 
@@ -734,29 +671,15 @@ This consumer does not itself police packets; Infra owns the separate namespace
 packet-limit controller. Direct P2P traffic and disabled company seeding do not
 use this path. Existing native room authority checks remain mandatory.
 
-## Verify an Azure runtime release
+## Automatic image publication
 
-The main-only **Publish the qualified runtime version to Azure** workflow
-mirrors a published Core Storage `vX.Y.Z` tag from GHCR after verifying its
-qualified digest. Supply the existing version tag. The workflow discovers the
-successful main `package.yml` run for its exact revision.
-The publisher records the attested manifest in its successful run summary.
-
-Decode the base64 value labeled `ACR manifest base64` in that summary:
-
-```sh
-printf '%s' "$MANIFEST_BASE64" | base64 -d > runtime-release-manifest.json
-gh attestation verify runtime-release-manifest.json --repo hyperme-sh/controlplane-core \
-  --signer-workflow hyperme-sh/controlplane-core/.github/workflows/publish-azure-runtime.yml \
-  --source-ref refs/heads/main
-```
-
-Confirm that the manifest's `test_run_id` names a successful `package.yml`
-run for `source_sha`. For an authorized promotion, use
-`docker buildx imagetools inspect IMAGE:vX.Y.Z --format '{{printf "%s" .Manifest.Digest}}'`
-and repeat for `latest` in GHCR and ACR. Each result must equal the signed
-manifest's `digest` for the promoted version.
-Deploy and pull using the selected tag.
+Each push to `main` builds the runtime and allocates the next Git patch tag
+on the major.minor line declared in `pyproject.toml`. CI publishes that version
+to `ghcr.io/hyperme-sh/controlplane-core/storage` and `acrfybereus2cg47.azurecr.io/controlplane-core`. Only the current main revision advances `latest`.
+Retries keep existing versions. Missing versions and both current-main
+`latest` aliases are written from this run's checked local build.
+Registry write failures fail the run. Publication never depends on matching
+image digests. Infra polls for TEST updates and manages production separately.
 
 ## Container image selection
 
@@ -767,3 +690,10 @@ Container builds and CI select images by version or channel tag. CI checks
 Dockerfiles, Compose files, and workflow image declarations for digest selectors.
 The container check compares the final image layers with the resolved base tag.
 The recorded layer digests under `licenses/` describe historical builds.
+
+Package versions use `MAJOR.MINOR.PATCH`. A PR may change the major or minor.
+Main allocates the next patch automatically.
+
+The read-only qualification job passes only the checked runtime image to the
+publisher. The publisher reads its script and package declaration from the
+main commit and copies the archive without running the image or package tests.

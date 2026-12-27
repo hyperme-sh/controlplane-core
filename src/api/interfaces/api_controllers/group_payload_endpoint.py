@@ -5,7 +5,7 @@ from fastapi import APIRouter,Depends,HTTPException,Request,Response
 from api.domain.group_allocation_grant import AllocationRejected
 from api.domain.tenant_objects import ObjectInputError,ObjectUnavailable
 from api.domain.tenant_records import RecordConflict
-from api.infrastructure.persistence.group_object_postgres import PostgresGroupObjects
+from api.storage.group_plane import GroupRegistry, GroupWraps
 from api.infrastructure.externals.group_retirement_backend import AzureGroupObjects,S3GroupObjects
 from api.infrastructure.externals.tenant_object_azure import AzureTenantObjects
 from api.infrastructure.externals.tenant_object_s3 import S3TenantObjects
@@ -33,7 +33,7 @@ router=APIRouter(prefix='/storage/groups/wraps',tags=['Private group wraps'],
 
 def group_objects_service(request:Request,objects=Depends(object_store,scope='request')):
     settings=getattr(request.app.state,'group_allocation_issuers',{}).get(str(objects.tenant))
-    if settings is None or settings.registry is None:
+    if not getattr(settings, "plane", False):
         raise HTTPException(503,'Group storage unavailable',headers=PRIVATE)
     existing=objects.backend
     if isinstance(existing,AzureTenantObjects):backend=AzureGroupObjects(existing.container)
@@ -41,7 +41,7 @@ def group_objects_service(request:Request,objects=Depends(object_store,scope='re
         backend=S3GroupObjects(existing.client,existing.bucket,region=existing.region,
             access_key=existing.credentials.access_key,secret_key=existing.credentials.secret_key)
     else:raise HTTPException(503,'Group storage unavailable',headers=PRIVATE)
-    return PostgresGroupObjects(settings.registry.store(require_locations=True),backend)
+    return GroupWraps(GroupRegistry(settings), backend)
 
 
 def valid_path(set_id,digest):

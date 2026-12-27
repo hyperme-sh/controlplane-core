@@ -7,15 +7,10 @@ from uuid import UUID
 import anyio
 import httpx
 from azure.identity.aio import ClientSecretCredential
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from controlplane_api.config import settings
-from controlplane_db.session import normalize_database_url
 from api.domain.experiments.control import disable_regressed
 from api.domain.experiments.metrics import AzureGuardrailMetrics
 from api.domain.experiments.store import ExperimentStore
 from api.experiment_retention import listing
-from api.infrastructure.persistence.db_session import set_db_session, reset_db_session
-from api.infrastructure.persistence.tenant_guc import set_current_tenant_id_guc
 from api.interfaces.api_controllers.tenant_objects_endpoint import tenant_backend
 
 
@@ -35,21 +30,10 @@ def private_secret(path):
         os.close(descriptor)
 
 
-async def tick(maker, tenant, audience, metrics):
-    async with maker() as session:
-        context = set_db_session(session)
-        try:
-            await set_current_tenant_id_guc(session, tenant)
-            async with tenant_backend(tenant) as objects:
-                records, _page = listing(objects)
-                disabled = await disable_regressed(ExperimentStore(tenant, records), metrics, tenant=tenant, audience=audience)
-            await session.commit()
-            return disabled
-        except BaseException:
-            await session.rollback()
-            raise
-        finally:
-            reset_db_session(context)
+async def tick(tenant, audience, metrics):
+    async with tenant_backend(tenant) as objects:
+        records, _page = listing(objects)
+        return await disable_regressed(ExperimentStore(tenant, records), metrics, tenant=tenant, audience=audience)
 
 
 async def run():
@@ -63,19 +47,14 @@ async def run():
     # No developer, CLI, browser or unrelated managed-identity fallback.
     async with ClientSecretCredential(str(directory), str(client_id), secret) as credential, httpx.AsyncClient(trust_env=False) as client:
         metrics = AzureGuardrailMetrics(workspace, tenant, audience, credential, client)
-        engine = create_async_engine(normalize_database_url(settings.database_url))
-        maker = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-        try:
-            while True:
-                try:
-                    with anyio.fail_after(30):
-                        disabled = await tick(maker, tenant, audience, metrics)
-                    print(f"Experiment guardrails evaluated; disabled={len(disabled)}", flush=True)
-                except Exception:
-                    print("Experiment guardrails unavailable", flush=True)
-                await asyncio.sleep(30)
-        finally:
-            await engine.dispose()
+        while True:
+            try:
+                with anyio.fail_after(30):
+                    disabled = await tick(tenant, audience, metrics)
+                print(f"Experiment guardrails evaluated; disabled={len(disabled)}", flush=True)
+            except Exception:
+                print("Experiment guardrails unavailable", flush=True)
+            await asyncio.sleep(30)
 
 
 def main():

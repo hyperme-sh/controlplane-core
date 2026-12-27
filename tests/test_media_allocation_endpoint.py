@@ -28,10 +28,11 @@ def test_private_configuration_absence_permissions_and_scope(tmp_path,issuer,gra
     path.write_text(json.dumps(value));path.chmod(0o600)
     env={'STORAGE_MEDIA_ALLOCATION_FILE':str(path)}
     assert list(load_issuers(env))==[scope.tenant]
+    assert "signing_key=" not in repr(load_issuers(env)[scope.tenant])
     path.chmod(0o644)
     with pytest.raises(ValueError,match='Invalid private'):load_issuers(env)
     path.chmod(0o600)
-    for invalid in [{}, {**value,'version':True}, {**value,'bindings':[]},
+    for invalid in [{'version':2,'bindings':[{**value['bindings'][0],'registryFile':'/legacy'}]}, {}, {**value,'version':True}, {**value,'bindings':[]},
                     {**value,'bindings':value['bindings']*2},
                     {**value,'bindings':[{**value['bindings'][0],'requestKeys':[]}]},
                     {**value,'bindings':[{**value['bindings'][0],'extra':True}]}]:

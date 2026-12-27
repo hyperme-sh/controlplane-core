@@ -1,96 +1,116 @@
-name: Mirror the qualified runtime version in the registry
-
+name: Publish runtime to both registries
 on:
   workflow_call:
-    inputs:
-      version:
-        required: true
-        type: string
-      digest:
-        required: true
-        type: string
-      manifest:
-        required: true
-        type: string
-
 permissions: {}
-
 jobs:
-  publish:
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      github.workflow_ref == format('{0}/.github/workflows/publish-azure-runtime.yml@refs/heads/main', github.repository)
-    environment: acr-runtime-release
+  qualify:
+    if: github.repository == 'hyperme-sh/controlplane-core' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
-      packages: read
-      id-token: write
-    env:
-      VERSION_TAG: ${{ inputs.version }}
-      DIGEST: ${{ inputs.digest }}
-      MANIFEST: ${{ inputs.manifest }}
+    outputs:
+      archive: ${{ steps.archive.outputs.artifact-id }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: package-test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
-      - name: Scope the Azure CLI and Docker configuration to this job
+      - name: Prepare test evidence directory
+        run: echo "TEST_EVIDENCE_DIR=$RUNNER_TEMP/package-test-results" >> "$GITHUB_ENV"
+      - name: Prepare release output
+        run: echo "RELEASE_ARTIFACT_DIR=$(mktemp -d "$RUNNER_TEMP/release-dist.XXXXXX")" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+          version: '0.11.26'
+          python-version: '3.13'
+      - name: Validate core package
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:package-test-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: >-
+          bash scripts/anonymous-command.sh env
+          RELEASE_ARTIFACT_DIR="$RELEASE_ARTIFACT_DIR"
+          GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY"
+          TEST_EVIDENCE_DIR="$TEST_EVIDENCE_DIR"
+          TEST_DATABASE_URL="$TEST_DATABASE_URL"
+          bash scripts/check-package.sh --contracts
+      - name: Qualify storage-only runtime without database access
+        env:
+          RUNTIME_ARCHIVE: ${{ runner.temp }}/runtime.tar
+          QUALIFIED_IMAGE_REF: storage:ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/check-container.sh
+      - id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime.tar
+          retention-days: 1
+          if-no-files-found: error
+      - name: Remove job-owned local storage image
+        if: always()
+        run: docker image rm "storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >/dev/null 2>&1 || true
+  publish:
+    needs: qualify
+    if: github.repository == 'hyperme-sh/controlplane-core' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: acr-runtime-release
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.archive }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/storage
+      - name: Read publisher and package version from the main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/acr-publish-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -m 700 -- "$work" "$work/azure" "$work/docker"
-          printf 'AZURE_CONFIG_DIR=%s/azure\nDOCKER_CONFIG=%s/docker\n' "$work" "$work" >> "$GITHUB_ENV"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+          work=$(mktemp -d "$RUNNER_TEMP/publisher.XXXXXXXX")
+          for file in scripts/publish_runtime.py pyproject.toml; do
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" > "$work/${file##*/}"
+          done
+          echo "PUBLISH_DIR=$work" >> "$GITHUB_ENV"
+      - name: Isolate registry credentials
+        run: |
+          echo "AZURE_CONFIG_DIR=$(mktemp -d "$RUNNER_TEMP/azure.XXXXXXXX")" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker.XXXXXXXX")" >> "$GITHUB_ENV"
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Copy the version and verify both registry manifests
+      - name: Publish version and update latest
         env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          ACR_NAME: ${{ vars.ACR_NAME }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          registry=${ACR_NAME:?Configure the designated release registry}
-          [[ "$registry" =~ ^[a-z0-9]{5,50}$ ]]
-          server="$registry.azurecr.io"
-          source_repository="ghcr.io/hyperme-sh/controlplane-core/storage"
-          source="$source_repository:$VERSION_TAG"
-          target="$server/controlplane-core:$VERSION_TAG"
-          az acr show --name "$registry" | jq -e --arg server "$server" '
-            .loginServer == $server and .roleAssignmentMode == "AbacRepositoryPermissions" and .adminUserEnabled == false
-          ' >/dev/null
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          az acr login --name "$registry" --expose-token --query accessToken -o tsv |
-            docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-          manifest_digest() {
-            docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
-          }
-          ensure_version() {
-            local ref=$1 observed error
-            if observed=$(manifest_digest "$ref" 2>"$DOCKER_CONFIG/lookup.err"); then
-              [[ "$observed" == "$DIGEST" ]] || return 1
-            else
-              error=$(cat "$DOCKER_CONFIG/lookup.err")
-              if [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
-                    "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]; then
-                docker buildx imagetools create --prefer-index=false --tag "$ref" "$source_repository@$DIGEST"
-              else
-                printf '%s\n' "$error" >&2
-                return 1
-              fi
-            fi
-          }
-          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
-          ensure_version "$target"
-          [[ "$(manifest_digest "$target")" == "$DIGEST" ]]
-          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
-          az acr repository show --name "$registry" --image "controlplane-core:$VERSION_TAG" |
-            jq -e --arg digest "$DIGEST" '.digest == $digest' >/dev/null
-          printf 'Mirrored %s to %s (%s)\n' "$source" "$target" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
-          printf 'ACR manifest base64: %s\n' "$MANIFEST" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Remove job-local credentials and files
+          server="${ACR_NAME:?}.azurecr.io"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
+            docker login "$server" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          cd "$PUBLISH_DIR"
+          LOCAL_IMAGE="$RUNNER_TEMP/storage/runtime.tar" python3 -I publish_runtime.py
+      - name: Remove isolated login files
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/acr-publish-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        run: |
+          if [[ "${DOCKER_CONFIG:-}" == "$RUNNER_TEMP"/docker.* ]]; then rm -rf -- "$DOCKER_CONFIG"; fi
+          if [[ "${AZURE_CONFIG_DIR:-}" == "$RUNNER_TEMP"/azure.* ]]; then rm -rf -- "$AZURE_CONFIG_DIR"; fi

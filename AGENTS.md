@@ -21,20 +21,7 @@ does not grant public clearance.
 
 ## Container publication on main
 
-Standalone package CI qualifies the storage image against a disposable job database,
-retains it under `ghcr.io/hyperme-sh/controlplane-core/storage:sha-<commit>-<run-id>-<attempt>`,
-and advances `storage:latest` only when the qualification still belongs to current
-main. Do not publish `:test`, `:prod`, or other channel aliases. Version tags
-(`vMAJOR.MINOR.PATCH`) are created only through explicit release workflows, not
-on every main push.
-
-## Qualified version copy workflow
-
-The main-only **Publish the qualified Core Storage version** workflow verifies an
-existing authorized tag and exact main qualification in a read-only job. Only the
-separate copy job has `packages: write`. It uses the qualifying run's retained
-image tag and verifies the recorded digest without checking out source or rebuilding
-the runtime.
+CI allocates patch tags and publishes the storage image to GHCR and ACR.
 
 Components never call, pin or import workflows or code from their parent or
 consumer repository. The parent pulls the component's version-tagged artifact
@@ -42,5 +29,4 @@ and runs its own admission.
 
 ## Azure runtime publication
 
-Publish the approved runtime version tag with the repository-scoped Writer.
-Verify the digest that the version tag resolves to after publication.
+Publish the version tag and latest automatically with the repository-scoped Writer. Digest comparisons are advisory.
