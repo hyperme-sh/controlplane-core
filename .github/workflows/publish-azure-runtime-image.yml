@@ -71,7 +71,7 @@ jobs:
           az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
             docker login "$server" -u 00000000-0000-0000-0000-000000000000 --password-stdin
           image="storage:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          python3 scripts/publish_runtime.py "$image" "ghcr.io/hyperme-sh/controlplane-core/storage" "$server/controlplane-core"
+          LOCAL_IMAGE="$image" python3 scripts/publish_runtime.py
       - name: Remove isolated login files
         if: always()
         run: |
