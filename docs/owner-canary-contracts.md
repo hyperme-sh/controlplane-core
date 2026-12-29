@@ -7,10 +7,11 @@ or production promotion is created by this package.
 ## Storage
 
 `api.storage.canary` checks a declared synthetic tenant and one bounded record in
-the `fixtures` namespace. The run descriptor expires within five minutes. Infra
-must persist its nonsecret descriptor before the first write, serialize access to
-that run ID, and register independent cleanup before enabling either target.
-Credentials remain in managed private inputs, never in the descriptor.
+the `fixtures` namespace. The run descriptor expires within five minutes. The
+enabling deployment must persist its nonsecret descriptor before the first write,
+serialize access to that run ID, and register independent cleanup before enabling
+either target. Credentials remain in managed private inputs, never in the
+descriptor.
 
 Both targets default disabled. Enabling requires private, deployment-owned routes
 that reliably select baseline and candidate builds, separate scoped credentials,
@@ -39,18 +40,23 @@ that deployed routes or a storage provider have been qualified.
 count and oldest age using the database clock, refuses invalid/future timestamps,
 and represents an empty queue with a null age. No payloads or receiver database
 credentials are returned or requested. Thresholds and telemetry bindings remain
-with the deployment owner under Infra #1957 and #1967.
+with the deployment owner.
 
-The scheduled `controlplane-core-installed` adapter uses the actual locked Core
-and Events packages with the Infra-owned disposable PostgreSQL fixture. Existing
-cases cover business commit, rollback, insert failure and stable operation retries.
-The archive case commits an inbox entry, loses the acknowledgement, loads the previous Core wheel in a fresh process and retries the same event ID without duplicating the inbox.
-Queue age and empty-queue recovery are asserted.
+The [Spanopticon](https://github.com/hyperme-sh/spanopticon) integration suite runs
+`nightly/test_tenant_outbox.py` with the actual locked Core and Events packages and
+a private disposable PostgreSQL fixture supplied through `CORE_OUTBOX_FIXTURE_SCRIPT`
+and `CORE_OUTBOX_FIXTURE_DIR` (cryptographic and internal fixtures are not stored in
+this public repository). Existing cases cover business commit, rollback, insert
+failure and stable operation retries. The archive case commits an inbox entry,
+loses the acknowledgement, loads the previous Core wheel in a fresh process and
+retries the same event ID without duplicating the inbox. Queue age and empty-queue
+recovery are asserted.
 
 The transport is a callback double and receiver/owner use separate transactions in
 one disposable schema. This case does not qualify HTTP authentication, production
-receiver isolation, or two deployed service versions. Infra builds the exact candidate first-parent
-wheel and requires identical dependency graphs for this baseline resume check.
-The baseline/current codec and archive restart checks remain isolated checks. Host services retain
-ownership of their own archive adapters; live version-window and receiver routing
-qualification remains with Infra #1967. Do not dispatch shared validation manually.
+receiver isolation, or two deployed service versions. The integration job builds the
+exact candidate first-parent wheel and requires identical dependency graphs for the
+baseline resume check. The baseline/current codec and archive restart checks remain
+isolated checks. Host services retain ownership of their own archive adapters; live
+version-window and receiver routing qualification remains a separate deployment
+concern.
