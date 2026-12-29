@@ -32,5 +32,6 @@ insert failure and RLS cases are implemented in `nightly/test_tenant_outbox.py`.
 They require `CORE_OUTBOX_FIXTURE_SCRIPT` and `CORE_OUTBOX_FIXTURE_DIR` for a
 private disposable database fixture intended to remain Infra-owned (not stored in
 this public repository). Neither this repository's package CI nor Spanopticon's
-integration suites run them today. Scheduling this fixture-based contract check
-belongs in controlplane-core.
+integration suites run them today. Nightly scheduling for this fixture-based
+contract check is intended to belong in controlplane-core, not Spanopticon
+integration lanes.

@@ -441,8 +441,9 @@ Normal PR and main package checks use offline contracts. PostgreSQL commit,
 rollback, insert failure and RLS cases are implemented in
 `nightly/test_tenant_outbox.py` and need private `CORE_OUTBOX_FIXTURE_*`
 inputs; neither this repository's package CI nor Spanopticon's integration suites
-run them today. Scheduling this fixture-based contract check belongs in
-controlplane-core; the private fixture is intended to remain Infra-owned. The
+run them today. Nightly scheduling for this fixture-based contract check is
+intended to belong in controlplane-core, not Spanopticon integration lanes; the
+private disposable fixture is intended to remain Infra-owned. The
 existing scoped runtime-image smoke remains in its
 deployment workflow.
 
