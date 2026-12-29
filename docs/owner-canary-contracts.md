@@ -49,10 +49,10 @@ internal fixtures are not stored in this public repository). Existing cases cove
 business commit, rollback, insert failure and stable operation retries. The
 archive case commits an inbox entry, loses the acknowledgement, loads the previous
 Core wheel in a fresh process and retries the same event ID without duplicating the
-inbox. Queue age and empty-queue recovery are asserted. This repository's package
-CI does not run that module today; wiring it into scheduled cross-service coverage
-belongs in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon)
-integration lanes.
+inbox. Queue age and empty-queue recovery are asserted. Neither this repository's
+package CI nor Spanopticon's integration suites run that module today. Scheduling
+this fixture-based contract check belongs in controlplane-core; the private fixture
+is intended to remain Infra-owned.
 
 The transport is a callback double and receiver/owner use separate transactions in
 one disposable schema. This case does not qualify HTTP authentication, production

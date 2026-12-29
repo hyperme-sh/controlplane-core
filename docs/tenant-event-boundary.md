@@ -30,7 +30,7 @@ PR checks cover mocked transaction failure, stable retry, identity projection,
 wrong-scope refusal and retired-transport selection. PostgreSQL commit, rollback,
 insert failure and RLS cases are implemented in `nightly/test_tenant_outbox.py`.
 They require `CORE_OUTBOX_FIXTURE_SCRIPT` and `CORE_OUTBOX_FIXTURE_DIR` for a
-private disposable database fixture (not stored in this public repository). This
-repository's package CI does not run them today; cross-service scheduling belongs
-in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon) integration
-lanes ([D25](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d25-test-integration-environment)).
+private disposable database fixture intended to remain Infra-owned (not stored in
+this public repository). Neither this repository's package CI nor Spanopticon's
+integration suites run them today. Scheduling this fixture-based contract check
+belongs in controlplane-core.
