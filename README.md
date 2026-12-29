@@ -69,13 +69,12 @@ libraries:
   and switching to the User owner. Only actual tenant-user creation emits that
   event. Identity lookup, existing network authority and tenant profile rules
   remain separate. See [the traced boundary](docs/tenant-event-boundary.md).
-- Schema migrations are owned by
+- The remaining Core monolith migration chain lives in
   [controlplane-db](https://github.com/hyperme-sh/controlplane-db) (pinned in
-  `pyproject.toml`). Core does not run migrations at startup. Data-plane layout
-  and storage norms are described in
-  [hyperme-sh/docs](https://github.com/hyperme-sh/docs). Some services still use
-  direct SQL or are only partly converted through Plane; that migration is
-  unfinished.
+  `pyproject.toml`). Core does not run migrations at startup. Plane owns the data
+  plane ([D19](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d19-data-plane-and-control-plane)).
+  Some services still use direct SQL or are only partly converted through Plane;
+  that migration is unfinished.
   The synchronous operator ban check asks the User owner for the current
   tenant-scoped decision via `POST /api/v1/internal/host-authority` with
   operation `bans`, supported by User v0.1.2. Configure
@@ -438,10 +437,13 @@ Audit log readers and writers use the same private directory from the pinned
 API package. Reads validate tenant names and use no-follow file descriptors;
 public `/tmp` globs are no longer used. This changes only temporary audit
 storage, without migrating historical files or changing package versions.
-Normal PR and main package checks use offline contracts; PostgreSQL commit,
-rollback, insert failure and RLS cases run in `nightly/test_tenant_outbox.py` with
-the [Spanopticon](https://github.com/hyperme-sh/spanopticon) integration suite. The
-existing scoped runtime-image smoke remains in its deployment workflow.
+Normal PR and main package checks use offline contracts. PostgreSQL commit,
+rollback, insert failure and RLS cases are implemented in
+`nightly/test_tenant_outbox.py` and need private `CORE_OUTBOX_FIXTURE_*`
+inputs; this repository's package CI does not run them today. Scheduling
+belongs in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon)
+integration lanes. The existing scoped runtime-image smoke remains in its
+deployment workflow.
 
 ## Experiment control policy
 

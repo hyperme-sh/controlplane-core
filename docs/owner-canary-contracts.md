@@ -42,21 +42,23 @@ and represents an empty queue with a null age. No payloads or receiver database
 credentials are returned or requested. Thresholds and telemetry bindings remain
 with the deployment owner.
 
-The [Spanopticon](https://github.com/hyperme-sh/spanopticon) integration suite runs
-`nightly/test_tenant_outbox.py` with the actual locked Core and Events packages and
-a private disposable PostgreSQL fixture supplied through `CORE_OUTBOX_FIXTURE_SCRIPT`
-and `CORE_OUTBOX_FIXTURE_DIR` (cryptographic and internal fixtures are not stored in
-this public repository). Existing cases cover business commit, rollback, insert
-failure and stable operation retries. The archive case commits an inbox entry,
-loses the acknowledgement, loads the previous Core wheel in a fresh process and
-retries the same event ID without duplicating the inbox. Queue age and empty-queue
-recovery are asserted.
+`nightly/test_tenant_outbox.py` in this package exercises the locked Core and
+Events packages against a private disposable PostgreSQL fixture supplied through
+`CORE_OUTBOX_FIXTURE_SCRIPT` and `CORE_OUTBOX_FIXTURE_DIR` (cryptographic and
+internal fixtures are not stored in this public repository). Existing cases cover
+business commit, rollback, insert failure and stable operation retries. The
+archive case commits an inbox entry, loses the acknowledgement, loads the previous
+Core wheel in a fresh process and retries the same event ID without duplicating the
+inbox. Queue age and empty-queue recovery are asserted. This repository's package
+CI does not run that module today; wiring it into scheduled cross-service coverage
+belongs in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon)
+integration lanes.
 
 The transport is a callback double and receiver/owner use separate transactions in
 one disposable schema. This case does not qualify HTTP authentication, production
-receiver isolation, or two deployed service versions. The integration job builds the
-exact candidate first-parent wheel and requires identical dependency graphs for the
-baseline resume check. The baseline/current codec and archive restart checks remain
-isolated checks. Host services retain ownership of their own archive adapters; live
-version-window and receiver routing qualification remains a separate deployment
-concern.
+receiver isolation, or two deployed service versions. A scheduled job is expected
+to build the exact candidate first-parent wheel and require identical dependency
+graphs for the baseline resume check. The baseline/current codec and archive restart
+checks remain isolated checks. Host services retain ownership of their own archive
+adapters; live version-window and receiver routing qualification remains a separate
+deployment concern. Do not dispatch shared validation manually.
