@@ -31,7 +31,9 @@ The algorithm is fixed Ed25519, with no algorithm field or downgrade. Key ID is
 covered by the signature. Envelopes exceed neither 4,096 bytes nor a five-minute
 validity window. Future, expired, non-integer, Boolean or out-of-range times
 refuse. Duplicate JSON properties, unknown fields, untrusted keys, noncanonical
-encodings and every expected-scope mismatch refuse.
+encodings and every expected-scope mismatch refuse. Platform cryptography targets
+P-384 longer term; this contract does not yet provide an in-band upgrade path and
+will need one before broader algorithm adoption.
 
 A verified signature is not sufficient to provision an object. The future issuer
 must first authenticate the allocation requester and establish an exclusive,

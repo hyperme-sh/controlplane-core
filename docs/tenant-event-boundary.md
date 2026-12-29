@@ -2,8 +2,8 @@
 
 Core #53 follows the existing owner boundaries:
 
-- [Architecture decisions 5 and 6](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/hypermesh-architecture-v0.md): state commits in its owner; events are derivative facts in the same transaction.
-- [User mutation authority](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/user-service-mutation-authority-2026-11-05.md): creating a tenant user requires current subject-bound tenant administration. An email or coincident local UUID does not establish membership.
+- [v0+ design paper](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md): state commits in its owner; events are derivative facts in the same transaction.
+- Creating a tenant user requires current subject-bound tenant administration. An email or coincident local UUID does not establish membership. See [user-service scoped authority](https://github.com/hyperme-sh/user-service/blob/main/docs/scoped-authority.md) and [hyperme-sh/docs](https://github.com/hyperme-sh/docs).
 - [User scoped authority](https://github.com/hyperme-sh/user-service/blob/main/docs/scoped-authority.md): network administrators need not have a tenant profile; login cannot manufacture organizations, roles or memberships.
 
 Auth `grant_held_roles` and `authorize_tenant_switch` call the User identity
@@ -28,4 +28,10 @@ schema and HTTP relay deployment remain responsibilities of the consuming owner.
 
 PR checks cover mocked transaction failure, stable retry, identity projection,
 wrong-scope refusal and retired-transport selection. PostgreSQL commit, rollback,
-insert failure and RLS cases run only in Infra's scheduled Core lane.
+insert failure and RLS cases are implemented in `nightly/test_tenant_outbox.py`.
+They require `CORE_OUTBOX_FIXTURE_SCRIPT` and `CORE_OUTBOX_FIXTURE_DIR` for a
+private disposable database fixture intended to remain Infra-owned (not stored in
+this public repository). Neither this repository's package CI nor Spanopticon's
+integration suites run them today. Nightly scheduling for this fixture-based
+contract check is intended to belong in controlplane-core, not Spanopticon
+integration lanes.

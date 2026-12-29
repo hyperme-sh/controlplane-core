@@ -69,8 +69,12 @@ libraries:
   and switching to the User owner. Only actual tenant-user creation emits that
   event. Identity lookup, existing network authority and tenant profile rules
   remain separate. See [the traced boundary](docs/tenant-event-boundary.md).
-- Schema migrations stay in
-  [controlplane-db](https://github.com/hyperme-sh/controlplane-db) 0.1.0.
+- The remaining Core monolith migration chain lives in
+  [controlplane-db](https://github.com/hyperme-sh/controlplane-db) (pinned in
+  `pyproject.toml`). Core does not run migrations at startup. Plane owns the data
+  plane ([D19](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d19-data-plane-and-control-plane)).
+  Some services still use direct SQL or are only partly converted through Plane;
+  that migration is unfinished.
   The synchronous operator ban check asks the User owner for the current
   tenant-scoped decision via `POST /api/v1/internal/host-authority` with
   operation `bans`, supported by User v0.1.2. Configure
@@ -295,10 +299,11 @@ line are in [docs/release-policy.md](docs/release-policy.md).
 
 The distribution version and exact dependency pins are in `pyproject.toml` and
 `uv.lock`. Core builds its standalone Storage runtime from the package qualified
-in CI. For stable versions, **Publish the qualified Core Storage version**
-selects the retained image by tag and verifies the recorded digest before
-publication. Read [the release instructions](docs/releasing.md) for the
-qualification inputs, TEST channel and version rules.
+in CI. For stable versions, main CI qualifies the Storage runtime image and publishes it
+by Git patch tag to GHCR and ACR. Recorded wheel and layer digests are diagnostic
+metadata only; publication does not require matching registry digests. Read
+[the release instructions](docs/releasing.md) for qualification inputs, TEST
+channel and version rules.
 
 ## License
 
@@ -432,9 +437,15 @@ Audit log readers and writers use the same private directory from the pinned
 API package. Reads validate tenant names and use no-follow file descriptors;
 public `/tmp` globs are no longer used. This changes only temporary audit
 storage, without migrating historical files or changing package versions.
-Normal PR and main package checks use offline contracts; the PostgreSQL subject
-projection cases remain in the central nightly core suite. The existing scoped
-runtime-image smoke remains in its deployment workflow.
+Normal PR and main package checks use offline contracts. PostgreSQL commit,
+rollback, insert failure and RLS cases are implemented in
+`nightly/test_tenant_outbox.py` and need private `CORE_OUTBOX_FIXTURE_*`
+inputs; neither this repository's package CI nor Spanopticon's integration suites
+run them today. Nightly scheduling for this fixture-based contract check is
+intended to belong in controlplane-core, not Spanopticon integration lanes; the
+private disposable fixture is intended to remain Infra-owned. The
+existing scoped runtime-image smoke remains in its
+deployment workflow.
 
 ## Experiment control policy
 
@@ -647,8 +658,8 @@ This credential cleanup does not establish full publication clearance. Owner and
 third-party notice preservation, retained source-content review and applicable
 corresponding-source work remain follow-ups under
 [FyberLabs/infra#993](https://github.com/FyberLabs/infra/issues/993). No repository
-visibility, registry access or historical refs change. Integration/e2e remains
-in scheduled nightly CI.
+visibility, registry access or historical refs change. Broader integration and
+e2e coverage runs in the Spanopticon integration suite.
 
 [Notice and history preparation](docs/public-distribution.md) describes the
 installed legal-text checks, retained-content findings and remaining publication
