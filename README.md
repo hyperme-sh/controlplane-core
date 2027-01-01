@@ -56,14 +56,16 @@ libraries:
   operator mail, peer-plane rows, and the operator population map. Console
   access requires an explicit `operator:console` permission. Host and renter
   product groups are recorded separately and do not open the console.
-- Tenant domain events use the business session and the consuming service's
-  Postgres `service_outbox`. `publish_in_session` never commits; async callers
-  use `session.run_sync`. `publish` requires `bind_outbox_session`, and a stable
-  business operation UUID is required as `correlation_id`. Retrying identical
-  facts keeps one event ID; changing facts for that operation is refused.
-  The consuming service installs the outbox through its own migration chain;
-  Core does not create schema at startup. The shared log and cloud message bus
-  are not publishing options.
+- `resolve_event_publisher(service_name=...)` writes tenant facts to the
+  owning service’s PostgreSQL `service_outbox` in the business transaction.
+  The owner installs the table in its schema through migrations.
+  `publish_in_session` never commits. Async callers use `session.run_sync`.
+  `publish` requires `bind_outbox_session`. Pass a stable business operation
+  UUID as `correlation_id`. Retrying identical facts keeps one event ID.
+  Changing facts for that operation is refused.
+  The HTTP relay delivers committed events to the consumer’s inbox.
+  `build_routing_consumer` connects the inbox to application handlers
+  that receive the envelope and payload.
 - OIDC login projects an authenticated identity; it does not create tenant
   membership and does not emit `user.created.v1`. Auth delegates tenant enrollment
   and switching to the User owner. Only actual tenant-user creation emits that

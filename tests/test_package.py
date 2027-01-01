@@ -1,6 +1,6 @@
 import importlib.util
 import ast
-from importlib.metadata import requires
+from importlib.metadata import metadata, requires
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, call
 import pytest
@@ -27,7 +27,9 @@ def test_shared_session_context_resets():
 def test_core_package_has_no_broker_imports_or_dependencies():
     import api
 
-    removed = {"redis", "celery", "flower"}
+    extras = metadata("controlplane-core").get_all("Provides-Extra", [])
+    assert "servicebus" not in extras
+    removed = {"redis", "celery", "flower", "azure-servicebus"}
     for requirement in requires("controlplane-core"):
         assert not any(requirement.lower().startswith(name) for name in removed), requirement
     for path in Path(api.__file__).parent.rglob("*.py"):

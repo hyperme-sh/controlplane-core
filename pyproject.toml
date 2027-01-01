@@ -42,9 +42,6 @@ dependencies = [
     "azure-identity>=1.27.1",
 ]
 
-[project.optional-dependencies]
-servicebus = [] # Retained extra name for independently upgraded consumers.
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/api"]
 

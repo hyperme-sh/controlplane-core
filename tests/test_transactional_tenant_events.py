@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+import inspect
 import uuid
 
 import pytest
@@ -58,7 +59,7 @@ class Transaction:
 
 
 def owner(session, monkeypatch):
-    publisher = publishers.TransactionalTenantEventPublisher(None, 'user-service')
+    publisher = publishers.resolve_event_publisher(service_name='user-service')
     monkeypatch.setattr(publishers, '_publisher', publisher)
     business_id = uuid.uuid4()
     async def create(data):
@@ -146,12 +147,12 @@ async def test_unscoped_legacy_user_is_not_a_tenant_event(monkeypatch):
     assert len(session.rows) == 1 and not session.events
 
 
-def test_retired_transport_configuration_cannot_select_a_bus():
-    publisher = publishers.resolve_event_publisher(service_name='user-service',
-        service_bus_connection_string='retired', service_bus_sender=object())
+def test_tenant_event_factories_expose_only_the_outbox_and_http_inbox():
+    assert not any("ServiceBus" in name for name in vars(publishers))
+    for factory in (publishers.resolve_event_publisher, publishers.build_routing_consumer):
+        assert not any(name.startswith("service_bus_") for name in inspect.signature(factory).parameters)
+    publisher = publishers.resolve_event_publisher(service_name="user-service")
     assert isinstance(publisher, publishers.TransactionalTenantEventPublisher)
-    with pytest.raises(RuntimeError, match='Postgres outbox'):
-        publishers.AzureServiceBusSender('retired')
 
 
 def test_unconfigured_publisher_refuses_tenant_fact(monkeypatch):
@@ -162,7 +163,6 @@ def test_unconfigured_publisher_refuses_tenant_fact(monkeypatch):
 
 def test_production_creation_uses_explicit_transaction_bound_writes():
     import ast
-    import inspect
     from api.usecases import tenant_service, user_service
     for module in (tenant_service, user_service):
         tree = ast.parse(inspect.getsource(module))
