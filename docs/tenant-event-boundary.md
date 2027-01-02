@@ -21,14 +21,15 @@ The tenant creator temporarily selects the newly created tenant for its outbox
 insert and restores the caller context; failed SQL rolls back the savepoint.
 Existing tenant-user writes retain their established tenant context and RLS.
 
-The shared publisher accepts old transport configuration arguments during rolling
-adoption but selects only the owner outbox. Unbound or unconfigured publication
-fails closed. No helper opens or commits a separate event transaction. Outbox
-schema and HTTP relay deployment remain responsibilities of the consuming owner.
+The shared publisher writes to the owner’s PostgreSQL outbox in the business
+transaction. Its factory accepts a service name and an optional database URL.
+Unbound or unconfigured publication fails closed. The owner installs the outbox
+schema and deploys the HTTP relay.
 
 PR checks cover mocked transaction failure, stable retry, identity projection,
-wrong-scope refusal and retired-transport selection. PostgreSQL commit, rollback,
-insert failure and RLS cases are implemented in `nightly/test_tenant_outbox.py`.
+wrong-scope refusal and the outbox and HTTP inbox factory signatures.
+For PostgreSQL commit, rollback, insert failure and RLS cases, see
+`nightly/test_tenant_outbox.py`.
 They require `CORE_OUTBOX_FIXTURE_SCRIPT` and `CORE_OUTBOX_FIXTURE_DIR` for a
 private disposable database fixture intended to remain Infra-owned (not stored in
 this public repository). Neither this repository's package CI nor Spanopticon's
